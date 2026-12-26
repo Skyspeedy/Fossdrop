@@ -13,6 +13,20 @@ env:
   CI: 'true'
 
 jobs:
+  transport:
+    name: Mutual TLS, PAKE and transfers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cmake -S native -B build/native -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build/native --parallel 4
+      - run: python test/native_integration.py
+        env:
+          FOSSDROP_SLOW: '1'
+
   package:
     name: ${{ matrix.target }}
     timeout-minutes: 40
