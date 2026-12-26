@@ -1,0 +1,421 @@
+// SPDX-License-Identifier: Apache-2.0
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import 'discovery.dart';
+import 'engine.dart';
+import 'files.dart';
+
+class Peer {
+  const Peer(this.pin, this.name, {this.auto = false});
+  final String pin, name;
+  final bool auto;
+  Map<String, Object> toJson() => {'pin': pin, 'name': name, 'auto': auto};
+}
+
+class Request {
+  const Request(this.job, this.pin, this.label, this.detail, this.pairing);
+  final String job, pin, label, detail;
+  final bool pairing;
+}
+
+class Transfer {
+  Transfer(
+    this.job,
+    this.peer,
+    this.name,
+    this.status, {
+    this.source,
+    this.size = 0,
+  });
+  final String job, name, peer;
+  final Source? source;
+  int size, done = 0;
+  String status;
+  bool active = true, failed = false, resumed = false;
+  bool get sending => source != null;
+}
+
+class Received {
+  const Received(this.source, this.size, this.modified);
+  final Source source;
+  final int size;
+  final DateTime modified;
+}
+
+class Session extends ChangeNotifier {
+  static const _store = FlutterSecureStorage();
+  static const _contactsKey = 'fossdrop.peers.v1';
+  static const _identityKey = 'fossdrop.identity.v1';
+  final peers = <String, Peer>{};
+  final transfers = <String, Transfer>{};
+  final requests = <String, Request>{};
+  final pairingJobs = <String, String>{};
+  final inbox = <Received>[];
+  final _joining = <String, Endpoint>{};
+  String? message;
+  String? code;
+  Source? sharing;
+  bool pairing = false;
+  bool _disposed = false;
+  final _elapsed = Stopwatch();
+  int remaining = 0;
+  Timer? _timer;
+  Future<void> _saving = Future.value();
+  late final Engine _engine;
+  late final String name, pin;
+  late final Discovery discovery;
+
+  static Future<Session> open() async {
+    final root = p.join(
+      (await getApplicationSupportDirectory()).path,
+      'FossDropData',
+    );
+    final saved = await _store.read(key: _identityKey);
+    final identity = saved == null
+        ? null
+        : jsonDecode(saved) as Map<String, dynamic>;
+    final model = Session();
+    final suffix = Random.secure()
+        .nextInt(65536)
+        .toRadixString(16)
+        .padLeft(4, '0')
+        .toUpperCase();
+    final os = Platform.isAndroid
+        ? 'Android'
+        : Platform.isWindows
+        ? 'Windows'
+        : 'Linux';
+    model.name = identity?['name'] as String? ?? '$os $suffix';
+    model._engine = Engine(root, model.name, identity?['key'] as String? ?? '');
+    try {
+      final info = model._engine.call(['info']);
+      model.pin = info[0];
+      if (identity == null) {
+        await _store.write(
+          key: _identityKey,
+          value: jsonEncode({'name': model.name, 'key': info[2]}),
+        );
+      } else {
+        final contacts = await _store.read(key: _contactsKey);
+        if (contacts != null) {
+          final data = jsonDecode(contacts) as Map<String, dynamic>;
+          if (data['owner'] == model.pin) {
+            for (final entry in data['devices'] as List) {
+              final peer = Peer(
+                entry['pin'],
+                entry['name'],
+                auto: entry['auto'] == true,
+              );
+              model._engine.call([
+                'trust',
+                peer.pin,
+                peer.auto ? 'auto' : 'ask',
+              ]);
+              model.peers[peer.pin] = peer;
+            }
+          }
+        }
+      }
+      final received = Directory(p.join(root, 'Inbox'));
+      await for (final folder in received.list(followLinks: false)) {
+        if (folder is! Directory) continue;
+        await for (final entry in folder.list(followLinks: false)) {
+          if (entry is File) {
+            final stat = await entry.stat();
+            model.inbox.add(
+              Received(Source.local(entry.path), stat.size, stat.modified),
+            );
+          }
+        }
+      }
+      model.inbox.sort((a, b) => b.modified.compareTo(a.modified));
+      if (Platform.isAndroid) {
+        platform.setMethodCallHandler((call) async {
+          if (call.method == 'share') {
+            model.sharing = Source.android(
+              call.arguments as Map<Object?, Object?>,
+            );
+            model._change();
+          } else if (call.method == 'error') {
+            model.notice('Could not read the shared file.');
+          }
+        });
+        final pending = await platform.invokeMapMethod<Object?, Object?>(
+          'ready',
+        );
+        if (pending != null) model.sharing = Source.android(pending);
+      }
+      model.discovery = Discovery(
+        model.pin,
+        model.name,
+        int.parse(info[1]),
+        model._change,
+      );
+      model._timer = Timer.periodic(
+        const Duration(milliseconds: 100),
+        (_) => model._poll(),
+      );
+      unawaited(model.discovery.refresh());
+      return model;
+    } catch (_) {
+      model._engine.close();
+      rethrow;
+    }
+  }
+
+  void _change() {
+    if (!_disposed) notifyListeners();
+  }
+
+  void notice(String? text) {
+    message = text;
+    _change();
+  }
+
+  void _persist() {
+    final value = jsonEncode({'owner': pin, 'devices': peers.values.toList()});
+    _saving = _saving
+        .then((_) => _store.write(key: _contactsKey, value: value))
+        .catchError((Object _) {
+          notice(
+            'Could not save device settings. Unlock the system keyring and retry before closing.',
+          );
+        });
+  }
+
+  void _poll() {
+    var updated = false;
+    if (code != null) {
+      final seconds = max(0, 120 - _elapsed.elapsed.inSeconds);
+      if (remaining != seconds) {
+        remaining = seconds;
+        if (remaining == 0) code = null;
+        updated = true;
+      }
+    }
+    for (var i = 0; i < 64; ++i) {
+      final e = _engine.call(['poll']);
+      if (e.isEmpty) break;
+      updated = true;
+      final job = e[1];
+      final transfer = transfers[job];
+      switch (e.first) {
+        case 'expired':
+          code = null;
+        case 'confirm':
+          pairingJobs[job] = 'Compare both screens';
+          requests[job] = Request(job, e[2], e[3], e[4], true);
+        case 'paired':
+          peers[e[2]] = Peer(e[2], e[3]);
+          final route = _joining.remove(job);
+          if (route != null &&
+              (route.pin == 'manual' || discovery.nearby[e[2]] == null)) {
+            discovery.manual[e[2]] = Endpoint(e[2], e[3], route.ip, route.port);
+          }
+          _persist();
+          pairingJobs.remove(job);
+          requests.remove(job);
+          showPairing(false);
+          message = 'Paired with ${e[3]}';
+        case 'removed':
+          peers.remove(e[2]);
+          discovery.manual.remove(e[2]);
+          requests.removeWhere((_, request) => request.pin == e[2]);
+          _persist();
+        case 'offer':
+          requests[job] = Request(
+            job,
+            e[2],
+            e[3],
+            fileSize(int.parse(e[4])),
+            false,
+          );
+        case 'begin':
+          final row = transfers.putIfAbsent(
+            job,
+            () => Transfer(job, e[2], e[4], 'Receiving'),
+          );
+          row.status = row.sending ? 'Sending' : 'Receiving';
+          row.size = int.parse(e[5]);
+          row.done = int.parse(e[6]);
+          row.resumed = row.done > 0;
+        case 'progress':
+          transfer?.done = int.parse(e[2]);
+        case 'stage':
+          transfer?.status = e[2];
+          if (pairingJobs.containsKey(job)) pairingJobs[job] = e[2];
+        case 'received':
+        case 'sent':
+          transfers.remove(job);
+          if (e.first == 'received') {
+            inbox.insert(
+              0,
+              Received(Source(e[3], e[2]), transfer?.size ?? 0, DateTime.now()),
+            );
+            message = 'Received ${e[2]} · Checksum verified';
+          } else {
+            message = '${transfer?.name ?? 'File'} sent · Checksum verified';
+          }
+        case 'failed':
+          _joining.remove(job);
+          requests.remove(job);
+          if (pairingJobs.remove(job) != null) {
+            message = e[2];
+          } else if (transfer != null && transfer.active) {
+            transfer.active = false;
+            transfer.failed = true;
+            transfer.status = e[2];
+          } else if (e[2] != 'Declined' && e[2] != 'Cancelled') {
+            message = e[2];
+          }
+      }
+    }
+    if (updated) _change();
+  }
+
+  void showPairing(bool open) {
+    pairing = open;
+    if (!open) {
+      _engine.call(['withdraw']);
+      code = null;
+    }
+    _change();
+  }
+
+  void invite() {
+    code = _engine.call(['invite']).single;
+    remaining = 120;
+    _elapsed
+      ..reset()
+      ..start();
+    _change();
+  }
+
+  void join(Invite invite, {Endpoint? manual}) {
+    final peer = manual ?? discovery.nearby[invite.pin];
+    if (peer == null) {
+      notice('Device not found on this network. Refresh and try again.');
+      return;
+    }
+    if (!codePattern.hasMatch(invite.code)) {
+      notice('Enter all eight digits.');
+      return;
+    }
+    try {
+      final job = _engine.call([
+        'pair',
+        invite.pin,
+        peer.ip,
+        '${peer.port}',
+        invite.code,
+      ]).single;
+      _joining[job] = peer;
+      pairingJobs[job] = 'Connecting to ${peer.name}';
+      _change();
+    } catch (error) {
+      notice('$error');
+    }
+  }
+
+  void reply(Request request, bool yes) {
+    requests.remove(request.job);
+    _engine.call(['reply', request.job, yes ? 'yes' : 'no']);
+    _change();
+  }
+
+  void cancel(String job) => _engine.call(['cancel', job]);
+
+  void dismiss(String job) {
+    transfers.remove(job);
+    _change();
+  }
+
+  void select(Source? source) {
+    sharing = source;
+    _change();
+  }
+
+  void route(Endpoint endpoint) {
+    discovery.manual[endpoint.pin] = endpoint;
+    _change();
+  }
+
+  Future<void> clearRecent() async {
+    for (final item in inbox.toList()) {
+      final file = File(item.source.path);
+      try {
+        if (await file.exists()) await file.delete();
+        inbox.remove(item);
+        await file.parent.delete();
+      } on FileSystemException {
+        message = 'Some private copies could not be removed.';
+      }
+    }
+    _change();
+  }
+
+  void policy(Peer peer, bool automatic) {
+    if (!peers.containsKey(peer.pin)) return;
+    _engine.call(['policy', peer.pin, automatic ? 'auto' : 'ask']);
+    peers[peer.pin] = Peer(peer.pin, peer.name, auto: automatic);
+    _persist();
+    _change();
+  }
+
+  void remove(Peer peer) {
+    final endpoint = discovery.nearby[peer.pin];
+    _engine.call([
+      'forget',
+      ...?endpoint?.address,
+      if (endpoint == null) peer.pin,
+    ]);
+    peers.remove(peer.pin);
+    _persist();
+    _change();
+  }
+
+  void send(String pin, Source source) {
+    final endpoint = discovery.nearby[pin];
+    if (endpoint == null || !peers.containsKey(pin)) {
+      notice('Device offline. Refresh and retry.');
+      return;
+    }
+    try {
+      final job = _engine.call([
+        'send',
+        ...endpoint.address,
+        source.path,
+        source.name,
+      ]).single;
+      transfers[job] = Transfer(
+        job,
+        pin,
+        source.name,
+        'Calculating checksum',
+        source: source,
+      );
+      if (sharing == source) sharing = null;
+      _change();
+    } catch (error) {
+      notice('$error');
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _timer?.cancel();
+    if (Platform.isAndroid) platform.setMethodCallHandler(null);
+    discovery.close();
+    _engine.close();
+    super.dispose();
+  }
+}

@@ -40,6 +40,9 @@ jobs:
           - target: windows
             os: windows-2025
             output: build/windows/x64/runner/Release/
+          - target: linux
+            os: ubuntu-24.04
+            output: build/fossdrop-linux.tar.gz
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,6 +62,30 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-pub
       - run: flutter test --no-pub
+      - name: Linux development packages
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libgtk-3-dev ninja-build libsecret-1-dev libssl-dev libjsoncpp-dev
+      - name: Build Linux application
+        if: matrix.target == 'linux'
+        run: |
+          flutter build linux --release --no-pub
+          test -s build/linux/x64/release/bundle/lib/libfossdrop_core.so
+          tar czf build/fossdrop-linux.tar.gz -C build/linux/x64/release/bundle .
+      - name: Cache Android OpenSSL
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.target == 'android'
+        id: staticssl
+        with:
+          path: build/openssl
+          key: android-openssl-${{ hashFiles('tool/android_openssl.sh') }}
+      - name: Android NDK and CMake
+        if: matrix.target == 'android'
+        run: sdkmanager 'ndk;28.2.13676358' 'cmake;3.31.6'
+      - name: Build Android OpenSSL
+        if: matrix.target == 'android' && steps.staticssl.outputs.cache-hit != 'true'
+        run: bash tool/android_openssl.sh
       - name: Build installable APK with disposable debug identity
         if: matrix.target == 'android'
         run: flutter build apk --debug --no-pub
@@ -67,6 +94,14 @@ jobs:
         run: |
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$tools" verify --verbose "${{ matrix.output }}"
+          unzip -Z1 "${{ matrix.output }}" | grep -Fx lib/arm64-v8a/libfossdrop_core.so
+      - name: Build Windows static OpenSSL
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          vcpkg install openssl:x64-windows-static-md
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "OPENSSL_ROOT_DIR=$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows-static-md" >> $env:GITHUB_ENV
       - name: Build Windows application
         if: matrix.target == 'windows'
         run: flutter build windows --release --no-pub
@@ -74,9 +109,11 @@ jobs:
         if: matrix.target == 'windows'
         shell: pwsh
         run: |
-          foreach ($item in 'fossdrop.exe', 'flutter_windows.dll', 'data/app.so', 'data/flutter_assets/app_name.txt') {
+          foreach ($item in 'fossdrop.exe', 'fossdrop_core.dll', 'flutter_windows.dll', 'data/app.so', 'data/flutter_assets/app_name.txt') {
             if (!(Test-Path "${{ matrix.output }}$item")) { throw "Missing $item" }
           }
+          $env:FOSSDROP_LIBRARY = (Resolve-Path '${{ matrix.output }}fossdrop_core.dll').Path
+          python test/native_integration.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.target }}-${{ github.run_number }}
