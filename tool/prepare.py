@@ -50,6 +50,7 @@ def android_host(host):
         }
     }
     defaultConfig {
+        ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         externalNativeBuild {
             cmake { arguments += listOf("-DANDROID_STL=c++_shared") }
         }''')
@@ -65,11 +66,10 @@ dependencies {
 def desktop_host(host, target):
     with (host / 'CMakeLists.txt').open('a', encoding='utf-8') as out:
         out.write('''
-add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../native" fossdrop_native)
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../native" fossdrop_native EXCLUDE_FROM_ALL)
 add_dependencies(${BINARY_NAME} fossdrop_core)
-install(TARGETS fossdrop_core
-  RUNTIME DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime
-  LIBRARY DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
+install(FILES "$<TARGET_FILE:fossdrop_core>"
+  DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
 ''')
     if target == 'windows':
         replace(host / 'runner/main.cpp', 'L"fossdrop"', f'L"{APP_NAME}"')

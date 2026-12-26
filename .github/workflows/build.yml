@@ -73,19 +73,33 @@ jobs:
           flutter build linux --release --no-pub
           test -s build/linux/x64/release/bundle/lib/libfossdrop_core.so
           tar czf build/fossdrop-linux.tar.gz -C build/linux/x64/release/bundle .
-      - name: Cache Android OpenSSL
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: matrix.target == 'android'
+      - name: Restore native dependency cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.target != 'linux'
         id: staticssl
         with:
           path: build/openssl
-          key: android-openssl-${{ hashFiles('tool/android_openssl.sh') }}
+          key: ${{ matrix.target }}-openssl-${{ hashFiles('tool/android_openssl.sh') }}
       - name: Android NDK and CMake
         if: matrix.target == 'android'
-        run: sdkmanager 'ndk;28.2.13676358' 'cmake;3.31.6'
+        run: JAVA_HOME="$JAVA_HOME_21_X64" "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;28.2.13676358' 'cmake;3.31.6'
       - name: Build Android OpenSSL
         if: matrix.target == 'android' && steps.staticssl.outputs.cache-hit != 'true'
-        run: bash tool/android_openssl.sh
+        run: ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/28.2.13676358" bash tool/android_openssl.sh
+      - name: Build Windows static OpenSSL
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          $env:VCPKG_DEFAULT_BINARY_CACHE = (New-Item -Force -ItemType Directory build/openssl).FullName
+          vcpkg install openssl:x64-windows-static-md
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "OPENSSL_ROOT_DIR=$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows-static-md" >> $env:GITHUB_ENV
+      - name: Save native dependency cache
+        if: matrix.target != 'linux' && steps.staticssl.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/openssl
+          key: ${{ steps.staticssl.outputs.cache-primary-key }}
       - name: Build installable APK with disposable debug identity
         if: matrix.target == 'android'
         run: flutter build apk --debug --no-pub
@@ -95,16 +109,16 @@ jobs:
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$tools" verify --verbose "${{ matrix.output }}"
           unzip -Z1 "${{ matrix.output }}" | grep -Fx lib/arm64-v8a/libfossdrop_core.so
-      - name: Build Windows static OpenSSL
-        if: matrix.target == 'windows'
-        shell: pwsh
-        run: |
-          vcpkg install openssl:x64-windows-static-md
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          "OPENSSL_ROOT_DIR=$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows-static-md" >> $env:GITHUB_ENV
       - name: Build Windows application
         if: matrix.target == 'windows'
-        run: flutter build windows --release --no-pub
+        run: |
+          flutter build windows --release --no-pub
+          if ($LASTEXITCODE) {
+            if (Test-Path build/windows/x64/cmake_install.cmake) {
+              cmake --install build/windows/x64 --config Release --verbose
+            }
+            exit 1
+          }
       - name: Check Windows bundle
         if: matrix.target == 'windows'
         shell: pwsh

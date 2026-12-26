@@ -166,8 +166,8 @@ Identity::Identity(const std::string& saved) {
     auto bytes = unhex(saved);
     const auto* p = bytes.data();
     const auto* end = p + bytes.size();
-    key.reset(d2i_AutoPrivateKey(nullptr, &p, bytes.size()));
-    cert.reset(d2i_X509(nullptr, &p, end - p));
+    key.reset(d2i_AutoPrivateKey(nullptr, &p, static_cast<long>(bytes.size())));
+    cert.reset(d2i_X509(nullptr, &p, static_cast<long>(end - p)));
     OPENSSL_cleanse(bytes.data(), bytes.size());
     require(key && cert && p == end, "Invalid stored identity");
     secret = saved;
