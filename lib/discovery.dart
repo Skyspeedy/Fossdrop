@@ -25,9 +25,10 @@ class Endpoint {
 
   factory Endpoint.manual(String input, {String pin = 'manual', String? name}) {
     final parts = input.trim().split(':');
-    final port = int.tryParse(parts.last);
+    final port = int.tryParse(parts.last, radix: 10);
     if (parts.length != 2 ||
         !privateIp(parts.first) ||
+        !RegExp(r'^[0-9]{1,5}$').hasMatch(parts.last) ||
         port == null ||
         port < 1 ||
         port > 65535) {
@@ -83,6 +84,7 @@ class Discovery {
     refreshing = true;
     active = false;
     _services.clear();
+    manual.clear();
     changed();
     try {
       await _stop();
@@ -100,6 +102,7 @@ class Discovery {
       } catch (_) {
         /* Some Android builds restrict interface enumeration. */
       }
+      if (_closed) return;
       changed();
       final service = BonsoirService(
         name: name,
@@ -112,12 +115,15 @@ class Discovery {
         printLogs: false,
       );
       await broadcast.initialize();
+      if (_closed) return;
       await broadcast.start();
+      if (_closed) return;
       final browser = _browser = BonsoirDiscovery(
         type: serviceType,
         printLogs: false,
       );
       await browser.initialize();
+      if (_closed) return;
       _events = browser.eventStream!.listen(
         (event) {
           final s = event.service;
@@ -173,7 +179,9 @@ class Discovery {
   }
 
   Future<void> _stop() async {
-    await _events?.cancel();
+    try {
+      await _events?.cancel();
+    } catch (_) {}
     _events = null;
     try {
       await _browser?.stop();

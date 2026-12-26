@@ -1,48 +1,750 @@
 // SPDX-License-Identifier: Apache-2.0
+import 'dart:io';
+
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'files.dart';
+import 'pairing.dart';
+import 'session.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final name = (await rootBundle.loadString('app_name.txt')).trim();
-  runApp(BuildCheck(name: name));
+  runApp(App(name: name));
 }
 
-class BuildCheck extends StatelessWidget {
-  const BuildCheck({required this.name, super.key});
+const teal = Color(0xff006c61);
+const ink = Color(0xff172f34);
+const muted = Color(0xff52686b);
+const mint = Color(0xffdef5eb);
+const paper = Color(0xfff5f8f7);
+const heading = TextStyle(
+  fontSize: 20,
+  fontWeight: FontWeight.w700,
+  color: ink,
+);
+
+class App extends StatefulWidget {
+  const App({required this.name, super.key});
   final String name;
+  @override
+  State<App> createState() => _AppState();
+}
+
+class _AppState extends State<App> {
+  Session? session;
+  bool failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    start();
+  }
+
+  Future<void> start() async {
+    try {
+      final model = await Session.open();
+      if (mounted) {
+        setState(() => session = model);
+      } else {
+        model.dispose();
+      }
+    } catch (_) {
+      if (mounted) setState(() => failed = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    session?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    const teal = Color(0xff006c61);
     return MaterialApp(
-      title: name,
+      title: widget.name,
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: teal, useMaterial3: true),
-      home: Scaffold(
-        backgroundColor: const Color(0xfff6f8f9),
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: teal)
+            .copyWith(primary: teal, surface: Colors.white),
+        scaffoldBackgroundColor: paper,
+        inputDecorationTheme: const InputDecorationThemeData(
+          border: OutlineInputBorder(),
+        ),
+      ),
+      home: session != null
+          ? Home(widget.name, session!)
+          : Scaffold(
+              body: Center(
+                child: failed
+                    ? Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text(
+                              'Could not start sharing',
+                              style: heading,
+                            ),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Check your system keyring, local network access and app files.',
+                              textAlign: TextAlign.center,
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                setState(() => failed = false);
+                                start();
+                              },
+                              child: const Text('Try again'),
+                            ),
+                          ],
+                        ),
+                      )
+                    : const CircularProgressIndicator(),
+              ),
+            ),
+    );
+  }
+}
+
+class Home extends StatefulWidget {
+  const Home(this.title, this.model, {super.key});
+  final String title;
+  final Session model;
+  @override
+  State<Home> createState() => _HomeState();
+}
+
+class _HomeState extends State<Home> {
+  Session get model => widget.model;
+  bool dragging = false, picking = false, managing = false;
+
+  Future<void> pick() async {
+    setState(() => picking = true);
+    try {
+      final source = await chooseFile();
+      if (mounted && source != null) model.select(source);
+    } catch (_) {
+      if (mounted)
+        model.notice('Could not read the file. Check access and free space.');
+    } finally {
+      if (mounted) setState(() => picking = false);
+    }
+  }
+
+  Future<void> save(Source source) async {
+    try {
+      if (await exportFile(source) && mounted)
+        model.notice('Saved ${source.name}');
+    } catch (_) {
+      if (mounted) model.notice('Could not save a copy. Try another location.');
+    }
+  }
+
+  Future<void> clear() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clear recently received?'),
+        content: const Text(
+          'This deletes the copies stored in the app. Files you saved elsewhere are kept.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
+    );
+    if (yes == true && mounted) await model.clearRecent();
+  }
+
+  Future<void> settings(Peer peer) async {
+    final action = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(peer.name),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text(
+              'Key ${peer.pin.substring(0, 12)}',
+              style: const TextStyle(color: muted),
+            ),
+          ),
+          for (final choice in {
+            'ask': 'Ask first',
+            'auto': 'Auto-accept',
+            'ip': 'Connect by IP address',
+            'forget': 'Remove device',
+          }.entries)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, choice.key),
+              child: Row(
+                children: [
+                  Icon(
+                    choice.key == (peer.auto ? 'auto' : 'ask')
+                        ? Icons.check_circle
+                        : switch (choice.key) {
+                            'forget' => Icons.link_off,
+                            'ip' => Icons.lan_outlined,
+                            _ => Icons.circle_outlined,
+                          },
+                    color: choice.key == 'forget' ? Colors.red.shade700 : teal,
+                  ),
+                  const SizedBox(width: 12),
+                  Flexible(child: Text(choice.value)),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || !model.peers.containsKey(peer.pin)) return;
+    switch (action) {
+      case 'ask':
+      case 'auto':
+        model.policy(peer, action == 'auto');
+      case 'ip':
+        final route = await addressDialog(context, peer);
+        if (route != null && mounted) model.route(route);
+      case 'forget':
+        model.remove(peer);
+    }
+  }
+
+  Widget peerRow(Peer peer, bool online, Source? selected) {
+    final manual = model.discovery.manual.containsKey(peer.pin);
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      leading: CircleAvatar(
+        radius: 24,
+        backgroundColor: online ? mint : paper,
+        child: Icon(
+          peer.name.startsWith('Android') ? Icons.smartphone : Icons.laptop,
+          color: online ? teal : muted,
+        ),
+      ),
+      title: Text(
+        peer.name,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+      subtitle: Text(
+        '${manual
+            ? 'Manual IP'
+            : online
+            ? 'Nearby'
+            : 'Offline'} · ${peer.auto ? 'Auto-accept' : 'Ask first'}',
+      ),
+      onTap: () => settings(peer),
+      trailing: selected != null && online
+          ? FilledButton(
+              onPressed: () => model.send(peer.pin, selected),
+              child: const Text('Send'),
+            )
+          : IconButton(
+              tooltip: 'Device settings',
+              onPressed: () => settings(peer),
+              icon: const Icon(Icons.more_horiz),
+            ),
+    );
+  }
+
+  Widget devices() {
+    final routes = model.discovery.nearby;
+    final nearby = model.peers.values.where((p) => routes.containsKey(p.pin));
+    final offline = model.peers.values.where((p) => !routes.containsKey(p.pin));
+    final source = model.sharing;
+    return Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              const Icon(Icons.water_drop_rounded, size: 76, color: teal),
-              const SizedBox(height: 12),
-              Text(
-                name,
-                style: const TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w700,
+              Expanded(
+                child: Text(
+                  source == null ? 'Nearby devices' : 'Choose a device',
+                  style: heading,
                 ),
               ),
-              const SizedBox(height: 8),
-              const Text(
-                'Build check · 0.0.1',
-                style: TextStyle(color: Color(0xff475c60)),
+              IconButton(
+                tooltip: 'Refresh discovery',
+                onPressed: model.discovery.refreshing
+                    ? null
+                    : model.discovery.refresh,
+                icon: const Icon(Icons.refresh),
               ),
             ],
           ),
-        ),
+          if (source != null)
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
+              decoration: BoxDecoration(
+                color: mint,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.insert_drive_file_outlined, color: teal),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      source.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Remove selection',
+                    onPressed: () => model.select(null),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+          if (nearby.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 22),
+              child: Column(
+                children: [
+                  const CircleAvatar(
+                    radius: 34,
+                    backgroundColor: mint,
+                    child: Icon(Icons.devices_rounded, size: 34, color: teal),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    model.peers.isEmpty
+                        ? 'Pair your first device'
+                        : 'No paired devices nearby',
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                      color: ink,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    model.discovery.active
+                        ? 'Open ${widget.title} on both devices and connect them to the same network.'
+                        : 'Refresh discovery or connect using the other device’s IP address and port.',
+                    style: const TextStyle(color: muted, height: 1.45),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+          for (final peer in nearby) peerRow(peer, true, source),
+          if (offline.isNotEmpty) ...[
+            TextButton.icon(
+              onPressed: () => setState(() => managing = !managing),
+              icon: Icon(managing ? Icons.expand_less : Icons.expand_more),
+              label: Text('Offline devices (${offline.length})'),
+            ),
+            if (managing)
+              for (final peer in offline) peerRow(peer, false, source),
+          ],
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => model.showPairing(true),
+            icon: const Icon(Icons.add_link),
+            label: const Text('Pair device'),
+          ),
+          if (model.peers.isNotEmpty)
+            TextButton.icon(
+              onPressed: () async {
+                final peer = await showDialog<Peer>(
+                  context: context,
+                  builder: (context) => SimpleDialog(
+                    title: const Text('Connect by IP address'),
+                    children: [
+                      for (final item in model.peers.values)
+                        SimpleDialogOption(
+                          onPressed: () => Navigator.pop(context, item),
+                          child: Text(item.name),
+                        ),
+                    ],
+                  ),
+                );
+                if (mounted && peer != null) {
+                  final endpoint = await addressDialog(context, peer);
+                  if (mounted && endpoint != null) model.route(endpoint);
+                }
+              },
+              icon: const Icon(Icons.lan_outlined, size: 18),
+              label: const Text('Connect by IP address'),
+            ),
+        ],
       ),
     );
   }
+
+  Widget recent() => Panel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Expanded(child: Text('Recently received', style: heading)),
+            TextButton(
+              onPressed: model.inbox.isEmpty ? null : clear,
+              child: const Text('Clear'),
+            ),
+          ],
+        ),
+        if (model.inbox.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 14),
+            child: Text(
+              'Files you receive will appear here.',
+              style: TextStyle(color: muted),
+            ),
+          ),
+        for (final item in model.inbox)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.description_outlined, color: teal),
+            title: Text(
+              item.source.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(fileSize(item.size)),
+            trailing: IconButton(
+              tooltip: 'Save a copy',
+              icon: const Icon(Icons.save_alt),
+              onPressed: () => save(item.source),
+            ),
+          ),
+      ],
+    ),
+  );
+
+  Widget transfer(Transfer row) => Panel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(
+              row.sending ? Icons.north_east : Icons.south_west,
+              color: teal,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                row.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            if (row.active)
+              TextButton(
+                onPressed: () => model.cancel(row.job),
+                child: const Text('Cancel'),
+              )
+            else ...[
+              if (row.sending)
+                TextButton(
+                  onPressed: () {
+                    model.dismiss(row.job);
+                    model.select(row.source);
+                  },
+                  child: const Text('Resume'),
+                ),
+              IconButton(
+                tooltip: 'Dismiss',
+                onPressed: () => model.dismiss(row.job),
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ],
+        ),
+        if (row.active)
+          LinearProgressIndicator(
+            value: row.size == 0 ? null : row.done / row.size,
+          ),
+        const SizedBox(height: 6),
+        Text(
+          [
+            if (row.resumed) 'Resumed',
+            row.status,
+            if (row.size > 0) '${fileSize(row.done)} / ${fileSize(row.size)}',
+          ].join(' · '),
+          style: const TextStyle(color: muted),
+        ),
+      ],
+    ),
+  );
+
+  Widget body() {
+    final discovery = model.discovery;
+    return ListView(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.water_drop_rounded, size: 32, color: teal),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                widget.title,
+                style: const TextStyle(
+                  fontSize: 25,
+                  color: ink,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            if (model.pairing)
+              IconButton(
+                tooltip: 'Close pairing',
+                onPressed: () => model.showPairing(false),
+                icon: const Icon(Icons.close),
+              )
+            else
+              FilledButton.icon(
+                onPressed: picking ? null : pick,
+                icon: const Icon(Icons.arrow_upward_rounded),
+                label: Text(picking ? 'Choosing…' : 'Send'),
+                style: FilledButton.styleFrom(minimumSize: const Size(108, 48)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Icon(
+              discovery.active ? Icons.wifi : Icons.wifi_off,
+              color: muted,
+              size: 18,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'This device · ${model.name}',
+                style: const TextStyle(
+                  color: muted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 5),
+        SelectableText(
+          discovery.addresses.isEmpty
+              ? 'Listening on port ${discovery.port}'
+              : discovery.addresses.join('   '),
+          style: const TextStyle(color: muted, fontSize: 13),
+        ),
+        const SizedBox(height: 16),
+        if (model.message != null)
+          Container(
+            decoration: BoxDecoration(
+              color: mint,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.only(left: 16),
+            child: Row(
+              children: [
+                Expanded(child: Text(model.message!)),
+                IconButton(
+                  tooltip: 'Dismiss',
+                  onPressed: () => model.notice(null),
+                  icon: const Icon(Icons.close, size: 19),
+                ),
+              ],
+            ),
+          ),
+        if (model.pairing)
+          Panel(child: Pairing(model))
+        else ...[
+          for (final row in model.transfers.values) transfer(row),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 760)
+                return Column(children: [devices(), recent()]);
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: devices()),
+                  const SizedBox(width: 16),
+                  Expanded(child: recent()),
+                ],
+              );
+            },
+          ),
+          if (!Platform.isAndroid)
+            const Text(
+              'Drop a file here to choose a device.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: muted),
+            ),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: model,
+    builder: (context, _) {
+      final request = model.requests.values.firstOrNull;
+      Widget page = Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: model.pairing ? 560 : 1040),
+          child: body(),
+        ),
+      );
+      if (!Platform.isAndroid) {
+        page = DropTarget(
+          onDragEntered: (_) => setState(() => dragging = true),
+          onDragExited: (_) => setState(() => dragging = false),
+          onDragDone: (details) {
+            setState(() => dragging = false);
+            if (details.files.length != 1) {
+              model.notice('Drop one file at a time.');
+              return;
+            }
+            model.showPairing(false);
+            model.select(Source.local(details.files.single.path));
+          },
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              page,
+              if (dragging)
+                const ColoredBox(
+                  color: mint,
+                  child: Center(child: Text('Drop to share', style: heading)),
+                ),
+            ],
+          ),
+        );
+      }
+      return PopScope(
+        canPop: request == null && !model.pairing && model.sharing == null,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop || request != null) return;
+          if (model.pairing) {
+            model.showPairing(false);
+          } else {
+            model.select(null);
+          }
+        },
+        child: Scaffold(
+          body: SafeArea(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                page,
+                if (request != null) ...[
+                  const ModalBarrier(
+                    dismissible: false,
+                    color: Color(0x710c2728),
+                  ),
+                  Center(
+                    child: RequestPopup(
+                      request: request,
+                      sender: model.peers[request.pin]?.name ?? request.label,
+                      respond: (yes) => model.reply(request, yes),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class Panel extends StatelessWidget {
+  const Panel({required this.child, super.key});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(18),
+    margin: const EdgeInsets.only(bottom: 16),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(22),
+      border: Border.all(color: const Color(0xffdfe8e5)),
+    ),
+    child: child,
+  );
+}
+
+class RequestPopup extends StatelessWidget {
+  const RequestPopup({
+    required this.request,
+    required this.sender,
+    required this.respond,
+    super.key,
+  });
+  final Request request;
+  final String sender;
+  final ValueChanged<bool> respond;
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    icon: Icon(
+      request.pairing
+          ? Icons.verified_user_outlined
+          : Icons.file_download_outlined,
+      size: 36,
+      color: teal,
+    ),
+    title: Text(request.pairing ? 'Pair with $sender?' : 'File from $sender'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (request.pairing) ...[
+          const Text(
+            'Confirm only if both devices show the same value.',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 18),
+          Text(
+            groupCode(request.detail),
+            style: const TextStyle(
+              fontFamily: 'monospace',
+              fontWeight: FontWeight.bold,
+              fontSize: 26,
+            ),
+          ),
+        ] else ...[
+          Text(
+            request.label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          Text(request.detail),
+        ],
+      ],
+    ),
+    actions: [
+      TextButton(onPressed: () => respond(false), child: const Text('Decline')),
+      FilledButton(
+        onPressed: () => respond(true),
+        child: Text(request.pairing ? 'Confirm' : 'Accept'),
+      ),
+    ],
+  );
 }

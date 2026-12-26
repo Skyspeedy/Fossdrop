@@ -13,6 +13,8 @@ void main() {
         '172.32.0.1:443',
         '10.0.0.1:0',
         '10.0.0.1:65536',
+        '10.0.0.1:0xff',
+        '10.0.0.1:+80',
         '127.0.0.1:3000',
       ]) {
         expect(() => Endpoint.manual(bad), throwsFormatException);

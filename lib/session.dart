@@ -69,9 +69,13 @@ class Session extends ChangeNotifier {
   int remaining = 0;
   Timer? _timer;
   Future<void> _saving = Future.value();
-  late final Engine _engine;
-  late final String name, pin;
+  final Engine _engine;
+  final String name, pin;
   late final Discovery discovery;
+
+  Session(this._engine, this.name, this.pin, int port) {
+    discovery = Discovery(pin, name, port, _change);
+  }
 
   static Future<Session> open() async {
     final root = p.join(
@@ -82,7 +86,6 @@ class Session extends ChangeNotifier {
     final identity = saved == null
         ? null
         : jsonDecode(saved) as Map<String, dynamic>;
-    final model = Session();
     final suffix = Random.secure()
         .nextInt(65536)
         .toRadixString(16)
@@ -93,11 +96,11 @@ class Session extends ChangeNotifier {
         : Platform.isWindows
         ? 'Windows'
         : 'Linux';
-    model.name = identity?['name'] as String? ?? '$os $suffix';
-    model._engine = Engine(root, model.name, identity?['key'] as String? ?? '');
+    final name = identity?['name'] as String? ?? '$os $suffix';
+    final engine = Engine(root, name, identity?['key'] as String? ?? '');
     try {
-      final info = model._engine.call(['info']);
-      model.pin = info[0];
+      final info = engine.call(['info']);
+      final model = Session(engine, name, info[0], int.parse(info[1]));
       if (identity == null) {
         await _store.write(
           key: _identityKey,
@@ -153,12 +156,6 @@ class Session extends ChangeNotifier {
         );
         if (pending != null) model.sharing = Source.android(pending);
       }
-      model.discovery = Discovery(
-        model.pin,
-        model.name,
-        int.parse(info[1]),
-        model._change,
-      );
       model._timer = Timer.periodic(
         const Duration(milliseconds: 100),
         (_) => model._poll(),
@@ -166,7 +163,8 @@ class Session extends ChangeNotifier {
       unawaited(model.discovery.refresh());
       return model;
     } catch (_) {
-      model._engine.close();
+      if (Platform.isAndroid) platform.setMethodCallHandler(null);
+      engine.close();
       rethrow;
     }
   }
@@ -197,7 +195,10 @@ class Session extends ChangeNotifier {
       final seconds = max(0, 120 - _elapsed.elapsed.inSeconds);
       if (remaining != seconds) {
         remaining = seconds;
-        if (remaining == 0) code = null;
+        if (remaining == 0) {
+          code = null;
+          message = 'Invitation expired. Show a new QR and code to try again.';
+        }
         updated = true;
       }
     }
@@ -210,7 +211,9 @@ class Session extends ChangeNotifier {
       switch (e.first) {
         case 'expired':
           code = null;
+          message = 'Invitation used or expired.';
         case 'confirm':
+          message = null;
           pairingJobs[job] = 'Compare both screens';
           requests[job] = Request(job, e[2], e[3], e[4], true);
         case 'paired':
@@ -283,14 +286,28 @@ class Session extends ChangeNotifier {
 
   void showPairing(bool open) {
     pairing = open;
+    message = null;
     if (!open) {
-      _engine.call(['withdraw']);
+      for (final job in pairingJobs.keys) {
+        cancel(job);
+        requests.remove(job);
+      }
+      pairingJobs.clear();
+      _joining.clear();
       code = null;
+      _engine.call(['withdraw']);
     }
     _change();
   }
 
+  void withdraw() {
+    code = null;
+    _engine.call(['withdraw']);
+    _change();
+  }
+
   void invite() {
+    message = null;
     code = _engine.call(['invite']).single;
     remaining = 120;
     _elapsed
@@ -300,6 +317,15 @@ class Session extends ChangeNotifier {
   }
 
   void join(Invite invite, {Endpoint? manual}) {
+    if (!pairing || pairingJobs.isNotEmpty || code != null) return;
+    if (invite.pin == pin || peers.containsKey(invite.pin)) {
+      notice(
+        invite.pin == pin
+            ? 'This is your own device.'
+            : 'Already paired with this device.',
+      );
+      return;
+    }
     final peer = manual ?? discovery.nearby[invite.pin];
     if (peer == null) {
       notice('Device not found on this network. Refresh and try again.');
@@ -317,6 +343,7 @@ class Session extends ChangeNotifier {
         '${peer.port}',
         invite.code,
       ]).single;
+      message = null;
       _joining[job] = peer;
       pairingJobs[job] = 'Connecting to ${peer.name}';
       _change();
@@ -344,7 +371,10 @@ class Session extends ChangeNotifier {
   }
 
   void route(Endpoint endpoint) {
+    if (!peers.containsKey(endpoint.pin)) return;
     discovery.manual[endpoint.pin] = endpoint;
+    message =
+        'Using ${endpoint.ip}:${endpoint.port} for ${endpoint.name} until refresh.';
     _change();
   }
 
@@ -377,6 +407,7 @@ class Session extends ChangeNotifier {
       ...?endpoint?.address,
       if (endpoint == null) peer.pin,
     ]);
+    discovery.manual.remove(peer.pin);
     peers.remove(peer.pin);
     _persist();
     _change();
@@ -395,6 +426,7 @@ class Session extends ChangeNotifier {
         source.path,
         source.name,
       ]).single;
+      message = null;
       transfers[job] = Transfer(
         job,
         pin,
