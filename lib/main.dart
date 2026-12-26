@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,9 +27,18 @@ class BuildCheck extends StatelessWidget {
             children: [
               const Icon(Icons.water_drop_rounded, size: 76, color: teal),
               const SizedBox(height: 12),
-              Text(name, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700)),
+              Text(
+                name,
+                style: const TextStyle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               const SizedBox(height: 8),
-              const Text('Build check · 0.0.1', style: TextStyle(color: Color(0xff475c60))),
+              const Text(
+                'Build check · 0.0.1',
+                style: TextStyle(color: Color(0xff475c60)),
+              ),
             ],
           ),
         ),
