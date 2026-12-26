@@ -140,11 +140,15 @@ object ReceiverHost {
 
     fun status(): Notification? {
         if (engine == null || starting == null || !allowed()) return null
-        return notification(STATUS)
+        val builder = notification(STATUS)
             .setContentTitle(app.applicationInfo.loadLabel(app.packageManager))
             .setContentText("Listening for files on the local network")
             .setOngoing(true).setShowWhen(false).setOnlyAlertOnce(true)
-            .setCategory(Notification.CATEGORY_SERVICE).build()
+            .setCategory(Notification.CATEGORY_SERVICE)
+        if (Build.VERSION.SDK_INT >= 31) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
+        return builder.build()
     }
 
     @Suppress("DEPRECATION")

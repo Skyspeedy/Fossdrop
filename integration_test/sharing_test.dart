@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Run in a fresh CI user profile / disposable emulator. The peer uses its own
 // native engine and certificate, with no dependence on multicast in the VM.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -37,15 +38,21 @@ void main() {
     expect(session.peers, isEmpty, reason: 'Use a fresh test profile');
     final identity = session.pin;
 
+    // A paused Activity doesn't render frames. Let timers/FFI run without pump.
+    var offscreen = false;
     Future<void> until(bool Function() condition, String stage) async {
       final clock = Stopwatch()..start();
       while (!condition()) {
         if (clock.elapsed > const Duration(seconds: 20)) {
           fail('Timeout at $stage: ${session.message}');
         }
-        await tester.pump(const Duration(milliseconds: 100));
+        if (offscreen) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        } else {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
       }
-      await tester.pump();
+      if (!offscreen) await tester.pump();
     }
 
     Future<List<String>> event(String kind) async {
@@ -144,9 +151,49 @@ void main() {
     await until(() => session.inbox.isEmpty, 'clear');
     expect(await File(receivedPath).exists(), isFalse);
     expect(await source.exists(), isTrue);
-    // Exercise the real per-platform notification channel while the session
-    // receives with auto-accept. The desktop CI windows have no user focus.
-    session.background.didChangeAppLifecycleState(AppLifecycleState.hidden);
+    const emulator = bool.fromEnvironment('FOSSDROP_ADB_TEST');
+    Future<void> android(String stage) async {
+      final socket = await Socket.connect(InternetAddress.loopbackIPv4, 48131);
+      try {
+        socket.writeln(stage);
+        await socket.flush();
+        final response = await socket
+            .cast<List<int>>()
+            .transform(utf8.decoder)
+            .join()
+            .timeout(const Duration(seconds: 25));
+        expect(response, 'ok', reason: stage);
+      } finally {
+        socket.destroy();
+      }
+    }
+
+    if (emulator) {
+      offscreen = true;
+      await android('home');
+      await until(
+        () => tester.binding.lifecycleState == AppLifecycleState.paused,
+        'Android Home',
+      );
+      session.policy(session.peers[route.pin]!, false);
+      peer.call([
+        'send',
+        identity,
+        '127.0.0.1',
+        '${session.discovery.port}',
+        source.path,
+        'prompt.bin',
+      ]);
+      await until(() => session.requests.isNotEmpty, 'background offer');
+      await android('offer');
+      expect(session.inbox, isEmpty);
+      session.reply(session.requests.values.single, false);
+      await event('failed');
+      session.policy(session.peers[route.pin]!, true);
+      await session.settingsSaved;
+    } else {
+      session.background.didChangeAppLifecycleState(AppLifecycleState.hidden);
+    }
     peer.call([
       'send',
       identity,
@@ -162,10 +209,23 @@ void main() {
       await File(session.inbox.single.source.path).readAsBytes(),
       orderedEquals(bytes),
     );
-    session.background.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    if (emulator) {
+      expect(tester.binding.lifecycleState, AppLifecycleState.paused);
+      await android('received');
+      await until(
+        () => tester.binding.lifecycleState == AppLifecycleState.resumed,
+        'Android return',
+      );
+      offscreen = false;
+      await tester.pumpAndSettle();
+      expect(find.text('auto.bin'), findsOneWidget);
+    } else {
+      session.background.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    }
     await session.clearRecent();
     await session.background.setEnabled(false);
     expect(session.background.enabled, isFalse);
+    if (emulator) await android('disabled');
     session.remove(session.peers[route.pin]!);
     await event('removed');
     await session.settingsSaved;

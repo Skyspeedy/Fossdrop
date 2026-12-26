@@ -52,18 +52,34 @@ never launched. Received bytes are ordinary app-private files, not encrypted at
 rest by the protocol. A trusted sender can consume disk space; the engine checks
 free space and leaves a reserve. File hashing and prefix verification cost I/O.
 
-## Phase 2 lifecycle (design only)
+## Phase 2 lifecycle
 
-On Android a Kotlin foreground service, started while the activity is visible,
-will own a single cached `FlutterEngine`. It starts the Dart entry point and
-`Session` once. The activity attaches a view to that engine and detaches without
-destroying it. Service-safe channels for notification actions and the network
-listener must stay registered without an activity. File pickers and camera
-remain activity-only. The event queue feeds notification actions even without
-a rendered frame. The service will need a persistent notification, appropriate
-foreground-service permissions and restart handling. A force-stop prevents
-reception until relaunch. Platform power policies can interrupt it too.
+Background receiving is opt-in. Its preference is stored separately from each
+peer's consent policy. Only file offers can be answered from notifications;
+pairing always requires the app. The same session handles foreground and
+background events. Returning to the app dismisses pending offer alerts and
+shows the pending requests in the UI. Files are never opened by a notification.
+Notification content includes sender, file name and size for offers. Delivery
+and lock-screen visibility depend on system settings.
 
-Desktop will hide the window while retaining the event loop, Dart isolate,
-tray controls and native listener. Quitting ends reception. None of these
-background guarantees apply to the foreground-only first phase.
+On Android, `ReceiverHost` retains the first activity's Flutter engine in the
+app process. A subsequent activity reattaches without starting another session.
+Picker and camera channels belong to the attached activity; notification
+actions go through a separate engine channel. `ReceiveService` runs as a
+`connectedDevice` foreground service with an ongoing notification. Startup
+requires notifications to be allowed; the service is not sticky. Force-stop,
+process loss and reboot require reopening the app. Battery policies may still
+restrict networking. With the switch off, leaving the foreground pauses mDNS
+and rejects new connections without terminating an existing transfer.
+
+An unexported receiver handles immutable, single-use Accept and Decline intents
+while unlocked. Each is bound to a specific pending offer with a fresh random
+token. Dart also checks the live request before answering. Expiry, removal or
+answering dismisses the alert. Notification delivery uses local OS APIs only.
+
+Windows uses a shell notification icon; Linux uses Ayatana AppIndicator and
+libnotify, minimizing instead of hiding when there is no tray host. With the
+switch enabled, closing retains the event loop, Dart isolate and listener.
+Tray Open restores the window; Quit exits. Desktop notifications bring the
+user back to the app for decisions. An ordinary open desktop window can still
+receive while unfocused, regardless of the close-to-tray setting.

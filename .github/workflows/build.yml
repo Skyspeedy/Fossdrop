@@ -176,4 +176,4 @@ jobs:
             adb install -r -g build/app/outputs/flutter-apk/app-debug.apk
             adb shell am start -W -n org.fossdrop.fossdrop/.MainActivity
             adb shell am force-stop org.fossdrop.fossdrop
-            flutter test --no-pub -d emulator-5554 integration_test/sharing_test.dart
+            python tool/android_background_test.py
