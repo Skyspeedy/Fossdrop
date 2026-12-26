@@ -60,7 +60,9 @@ void main() {
       await until(() {
         fields = peer.call(['poll']);
         if (fields.isEmpty) return false;
-        if (fields.first == 'failed') fail('Peer: ${fields[2]}');
+        if (fields.first == 'failed' && kind != 'failed') {
+          fail('Peer: ${fields[2]}');
+        }
         return fields.first == kind;
       }, kind);
       return fields;
@@ -188,7 +190,8 @@ void main() {
       await android('offer');
       expect(session.inbox, isEmpty);
       session.reply(session.requests.values.single, false);
-      await event('failed');
+      final rejection = await event('failed');
+      expect(rejection[2], contains('declined'));
       session.policy(session.peers[route.pin]!, true);
       await session.settingsSaved;
     } else {
