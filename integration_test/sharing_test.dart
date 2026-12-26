@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: Apache-2.0
+// Run in a fresh CI user profile / disposable emulator. The peer uses its own
+// native engine and certificate, with no dependence on multicast in the VM.
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+
+import 'package:fossdrop/discovery.dart';
+import 'package:fossdrop/engine.dart';
+import 'package:fossdrop/files.dart';
+import 'package:fossdrop/main.dart';
+import 'package:fossdrop/session.dart';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('pair, accept, restart, send back and clear on the native host', (
+    tester,
+  ) async {
+    final temp = await Directory.systemTemp.createTemp('fossdrop-peer-');
+    addTearDown(() => temp.delete(recursive: true));
+    final peer = Engine(temp.path, 'Test phone', '');
+    addTearDown(peer.close);
+    final info = peer.call(['info']);
+    final route = Endpoint(
+      info[0],
+      'Test phone',
+      '127.0.0.1',
+      int.parse(info[1]),
+    );
+    var session = await Session.open();
+    addTearDown(() => session.dispose());
+    expect(session.inbox, isEmpty, reason: 'Use a fresh test profile');
+    expect(session.peers, isEmpty, reason: 'Use a fresh test profile');
+    final identity = session.pin;
+
+    Future<void> until(bool Function() condition, String stage) async {
+      final clock = Stopwatch()..start();
+      while (!condition()) {
+        if (clock.elapsed > const Duration(seconds: 20)) {
+          fail('Timeout at $stage: ${session.message}');
+        }
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pump();
+    }
+
+    Future<List<String>> event(String kind) async {
+      List<String> fields = [];
+      await until(() {
+        fields = peer.call(['poll']);
+        if (fields.isEmpty) return false;
+        if (fields.first == 'failed') fail('Peer: ${fields[2]}');
+        return fields.first == kind;
+      }, kind);
+      return fields;
+    }
+
+    await tester.pumpWidget(MaterialApp(home: Home('FossDrop', session)));
+    await until(() => !session.discovery.refreshing, 'start discovery');
+    await tester.ensureVisible(find.text('Pair device'));
+    await tester.tap(find.text('Pair device'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show QR and code'));
+    await tester.pumpAndSettle();
+    peer.call([
+      'pair',
+      identity,
+      '127.0.0.1',
+      '${session.discovery.port}',
+      session.code!,
+    ]);
+    final confirmation = await event('confirm');
+    await until(() => session.requests.isNotEmpty, 'compare');
+    expect(session.requests.values.single.detail, confirmation[4]);
+    peer.call(['reply', confirmation[1], 'yes']);
+    await tester.tap(find.text('Confirm'));
+    await event('paired');
+    await until(() => session.peers.containsKey(route.pin), 'trust');
+    expect(session.peers[route.pin]!.auto, isFalse);
+
+    final source = File(p.join(temp.path, 'sample.bin'));
+    final bytes = List<int>.generate(300007, (i) => i % 251);
+    await source.writeAsBytes(bytes);
+    peer.call([
+      'send',
+      identity,
+      '127.0.0.1',
+      '${session.discovery.port}',
+      source.path,
+      'sample.bin',
+    ]);
+    await until(() => session.requests.isNotEmpty, 'offer');
+    expect(session.inbox, isEmpty);
+    await tester.tap(find.text('Accept'));
+    await event('sent');
+    await until(() => session.inbox.isNotEmpty, 'receive');
+    final receivedPath = session.inbox.single.source.path;
+    expect(await File(receivedPath).readAsBytes(), orderedEquals(bytes));
+    session.policy(session.peers[route.pin]!, true);
+    await session.settingsSaved;
+    await tester.pumpWidget(const SizedBox.shrink());
+    session.dispose();
+    session = await Session.open();
+    expect(session.pin, identity);
+    expect(session.peers[route.pin]?.auto, isTrue);
+    expect(session.inbox.single.source.path, receivedPath);
+
+    await tester.pumpWidget(MaterialApp(home: Home('FossDrop', session)));
+    await until(() => !session.discovery.refreshing, 'restart discovery');
+    session.route(route);
+    session.select(Source.local(receivedPath));
+    await tester.pumpAndSettle();
+    final send = find.descendant(
+      of: find.byType(ListTile),
+      matching: find.text('Send'),
+    );
+    await tester.ensureVisible(send);
+    await tester.tap(send);
+    final offer = await event('offer');
+    expect(offer[3], 'sample.bin');
+    peer.call(['reply', offer[1], 'yes']);
+    final received = await event('received');
+    expect(await File(received[3]).readAsBytes(), orderedEquals(bytes));
+    await until(() => session.transfers.isEmpty, 'verify');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Clear'));
+    await tester.tap(find.text('Clear'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Clear'),
+      ),
+    );
+    await until(() => session.inbox.isEmpty, 'clear');
+    expect(await File(receivedPath).exists(), isFalse);
+    expect(await source.exists(), isTrue);
+    session.remove(session.peers[route.pin]!);
+    await event('removed');
+    await session.settingsSaved;
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

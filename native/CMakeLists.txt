@@ -35,6 +35,11 @@ elseif(WIN32)
 endif()
 
 find_package(OpenSSL 3 REQUIRED)
+if(WIN32 AND EXISTS "${OPENSSL_ROOT_DIR}/debug/lib/libssl.lib")
+  # Use the matching vcpkg CRT when Flutter launches an integration test.
+  set_target_properties(OpenSSL::SSL PROPERTIES IMPORTED_LOCATION_DEBUG "${OPENSSL_ROOT_DIR}/debug/lib/libssl.lib")
+  set_target_properties(OpenSSL::Crypto PROPERTIES IMPORTED_LOCATION_DEBUG "${OPENSSL_ROOT_DIR}/debug/lib/libcrypto.lib")
+endif()
 find_package(Threads REQUIRED)
 add_library(fossdrop_core SHARED engine.cpp transport.cpp pairing.cpp)
 target_compile_features(fossdrop_core PRIVATE cxx_std_17)

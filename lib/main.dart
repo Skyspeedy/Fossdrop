@@ -245,7 +245,9 @@ class _HomeState extends State<Home> {
             ? 'Nearby'
             : 'Offline'} · ${peer.auto ? 'Auto-accept' : 'Ask first'}',
       ),
-      onTap: () => settings(peer),
+      onTap: selected != null && online
+          ? () => model.send(peer.pin, selected)
+          : () => settings(peer),
       trailing: selected != null && online
           ? FilledButton(
               onPressed: () => model.send(peer.pin, selected),
@@ -611,6 +613,7 @@ class _HomeState extends State<Home> {
       );
       if (!Platform.isAndroid) {
         page = DropTarget(
+          enable: request == null && !model.pairing,
           onDragEntered: (_) => setState(() => dragging = true),
           onDragExited: (_) => setState(() => dragging = false),
           onDragDone: (details) {
@@ -619,7 +622,6 @@ class _HomeState extends State<Home> {
               model.notice('Drop one file at a time.');
               return;
             }
-            model.showPairing(false);
             model.select(Source.local(details.files.single.path));
           },
           child: Stack(
@@ -677,16 +679,16 @@ class Panel extends StatelessWidget {
   const Panel({required this.child, super.key});
   final Widget child;
   @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(18),
-    margin: const EdgeInsets.only(bottom: 16),
-    decoration: BoxDecoration(
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Material(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(22),
-      border: Border.all(color: const Color(0xffdfe8e5)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: const BorderSide(color: Color(0xffdfe8e5)),
+      ),
+      child: Padding(padding: const EdgeInsets.all(18), child: child),
     ),
-    child: child,
   );
 }
 

@@ -69,6 +69,7 @@ class Session extends ChangeNotifier {
   int remaining = 0;
   Timer? _timer;
   Future<void> _saving = Future.value();
+  Future<void> get settingsSaved => _saving;
   final Engine _engine;
   final String name, pin;
   late final Discovery discovery;
