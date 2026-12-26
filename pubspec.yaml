@@ -1,6 +1,6 @@
 name: fossdrop
 description: Private, direct device sharing.
-version: 0.1.0+2
+version: 0.2.0+3
 publish_to: none
 environment:
   sdk: ^3.13.0

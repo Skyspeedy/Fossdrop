@@ -94,6 +94,7 @@ void main() {
     tester,
   ) async {
     await home(tester);
+    await tester.ensureVisible(find.text('Pair device'));
     await tester.tap(find.text('Pair device'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Show QR and code'));

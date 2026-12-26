@@ -2,6 +2,7 @@
 package org.fossdrop.app
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Handler
@@ -24,8 +25,17 @@ class MainActivity : FlutterActivity() {
     private var ready = false
     private var pending: Map<String, String>? = null
 
+    // Let Flutter create the first engine (including test entry points). The
+    // service and any later activity then use that same isolate and listener.
+    override fun provideFlutterEngine(context: Context): FlutterEngine? = ReceiverHost.engine
+    override fun shouldDestroyEngineWithHost() = false
+    override fun shouldRestoreAndSaveState() = false
+    override fun getCachedEngineId(): String? = null
+
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        ready = ReceiverHost.engine === engine
+        ReceiverHost.attach(this, engine)
         channel = MethodChannel(engine.dartExecutor.binaryMessenger, "org.fossdrop/files")
         channel.setMethodCallHandler { call, result ->
             if (call.method == "ready") {
@@ -72,6 +82,18 @@ class MainActivity : FlutterActivity() {
             }
         }
         handleShare(intent)
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        if (code == ReceiverHost.PERMISSION) ReceiverHost.permissionResult(this)
+        else super.onRequestPermissionsResult(code, permissions, results)
+    }
+
+    override fun cleanUpFlutterEngine(engine: FlutterEngine) {
+        if (ReceiverHost.detach(this)) channel.setMethodCallHandler(null)
+        response?.success(null)
+        response = null
+        super.cleanUpFlutterEngine(engine)
     }
 
     @Suppress("DEPRECATION")

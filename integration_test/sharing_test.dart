@@ -61,6 +61,10 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(home: Home('FossDrop', session)));
     await until(() => !session.discovery.refreshing, 'start discovery');
+    expect(session.background.enabled, isFalse);
+    await tester.tap(find.text('Background receiving'));
+    await until(() => !session.background.busy, 'enable background receiving');
+    expect(session.background.enabled, isTrue, reason: session.message);
     await tester.ensureVisible(find.text('Pair device'));
     await tester.tap(find.text('Pair device'));
     await tester.pumpAndSettle();
@@ -106,6 +110,7 @@ void main() {
     session.dispose();
     session = await Session.open();
     expect(session.pin, identity);
+    expect(session.background.enabled, isTrue, reason: session.message);
     expect(session.peers[route.pin]?.auto, isTrue);
     expect(session.inbox.single.source.path, receivedPath);
 
@@ -139,6 +144,28 @@ void main() {
     await until(() => session.inbox.isEmpty, 'clear');
     expect(await File(receivedPath).exists(), isFalse);
     expect(await source.exists(), isTrue);
+    // Exercise the real per-platform notification channel while the session
+    // receives with auto-accept. The desktop CI windows have no user focus.
+    session.background.didChangeAppLifecycleState(AppLifecycleState.hidden);
+    peer.call([
+      'send',
+      identity,
+      '127.0.0.1',
+      '${session.discovery.port}',
+      source.path,
+      'auto.bin',
+    ]);
+    await event('sent');
+    await until(() => session.inbox.isNotEmpty, 'automatic receipt');
+    expect(session.requests, isEmpty);
+    expect(
+      await File(session.inbox.single.source.path).readAsBytes(),
+      orderedEquals(bytes),
+    );
+    session.background.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await session.clearRecent();
+    await session.background.setEnabled(false);
+    expect(session.background.enabled, isFalse);
     session.remove(session.peers[route.pin]!);
     await event('removed');
     await session.settingsSaved;

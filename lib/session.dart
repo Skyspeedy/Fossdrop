@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'background.dart';
 import 'discovery.dart';
 import 'engine.dart';
 import 'files.dart';
@@ -73,9 +74,22 @@ class Session extends ChangeNotifier {
   final Engine _engine;
   final String name, pin;
   late final Discovery discovery;
+  late final Background background;
 
   Session(this._engine, this.name, this.pin, int port) {
     discovery = Discovery(pin, name, port, _change);
+    background = Background(
+      _change,
+      (listen) {
+        _engine.call(['listen', listen ? 'on' : 'off']);
+        discovery.setPaused(!listen);
+      },
+      (job, yes) {
+        final request = requests[job];
+        if (request != null && !request.pairing) reply(request, yes);
+      },
+      notice,
+    );
   }
 
   static Future<Session> open() async {
@@ -157,6 +171,7 @@ class Session extends ChangeNotifier {
         );
         if (pending != null) model.sharing = Source.android(pending);
       }
+      await model.background.start();
       model._timer = Timer.periodic(
         const Duration(milliseconds: 100),
         (_) => model._poll(),
@@ -232,9 +247,18 @@ class Session extends ChangeNotifier {
         case 'removed':
           peers.remove(e[2]);
           discovery.manual.remove(e[2]);
-          requests.removeWhere((_, request) => request.pin == e[2]);
+          requests.removeWhere((id, request) {
+            if (request.pin != e[2]) return false;
+            background.dismiss(id);
+            return true;
+          });
           _persist();
         case 'offer':
+          final sender = peers[e[2]];
+          if (sender == null) {
+            _engine.call(['reply', job, 'no']);
+            continue;
+          }
           requests[job] = Request(
             job,
             e[2],
@@ -242,6 +266,7 @@ class Session extends ChangeNotifier {
             fileSize(int.parse(e[4])),
             false,
           );
+          background.offer(job, sender.name, e[3], requests[job]!.detail);
         case 'begin':
           final row = transfers.putIfAbsent(
             job,
@@ -265,11 +290,17 @@ class Session extends ChangeNotifier {
               Received(Source(e[3], e[2]), transfer?.size ?? 0, DateTime.now()),
             );
             message = 'Received ${e[2]} · Checksum verified';
+            background.result(
+              job,
+              'File received',
+              '${e[2]} · Checksum verified',
+            );
           } else {
             message = '${transfer?.name ?? 'File'} sent · Checksum verified';
           }
         case 'failed':
           _joining.remove(job);
+          background.dismiss(job);
           requests.remove(job);
           if (pairingJobs.remove(job) != null) {
             message = e[2];
@@ -277,6 +308,13 @@ class Session extends ChangeNotifier {
             transfer.active = false;
             transfer.failed = true;
             transfer.status = e[2];
+            if (!transfer.sending) {
+              background.result(
+                job,
+                'Transfer interrupted',
+                '${transfer.name} · ${e[2]}',
+              );
+            }
           } else if (e[2] != 'Declined' && e[2] != 'Cancelled') {
             message = e[2];
           }
@@ -354,7 +392,8 @@ class Session extends ChangeNotifier {
   }
 
   void reply(Request request, bool yes) {
-    requests.remove(request.job);
+    if (requests.remove(request.job) == null) return;
+    background.dismiss(request.job);
     _engine.call(['reply', request.job, yes ? 'yes' : 'no']);
     _change();
   }
@@ -446,6 +485,7 @@ class Session extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    background.close();
     if (Platform.isAndroid) platform.setMethodCallHandler(null);
     discovery.close();
     _engine.close();

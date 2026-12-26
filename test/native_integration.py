@@ -177,6 +177,21 @@ class Integration(unittest.TestCase):
         self.b.wait('removed')
         self.assertIn('removed', self.b.wait('failed', job)[2])
 
+    def test_pause_new_connections_then_resume_without_repairing(self):
+        self.pair()
+        self.a.call('listen', 'off')
+        path = self.root / 'paused.txt'
+        path.write_bytes(b'foreground only')
+        job = self.b.connect('send', self.a, path, path.name)
+        self.b.wait('failed', job)
+        self.assertEqual(self.a.call('poll'), [])
+        self.a.call('listen', 'on')
+        job = self.b.connect('send', self.a, path, path.name)
+        offer = self.a.wait('offer')
+        self.a.call('reply', offer[1], 'yes')
+        self.b.wait('sent', job)
+        self.assertEqual(Path(self.a.wait('received')[3]).read_bytes(), path.read_bytes())
+
     @unittest.skipUnless(os.getenv('FOSSDROP_SLOW'), 'set FOSSDROP_SLOW=1 for wall-clock expiry')
     def test_two_minute_expiry(self):
         code, = self.a.call('invite')

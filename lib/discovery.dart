@@ -78,17 +78,28 @@ class Discovery {
   BonsoirDiscovery? _browser;
   StreamSubscription<BonsoirDiscoveryEvent>? _events;
   bool refreshing = false, active = false, _closed = false;
+  bool _paused = false, _again = false;
 
-  Future<void> refresh() async {
+  void setPaused(bool paused) {
+    if (_closed || _paused == paused) return;
+    _paused = paused;
+    if (refreshing) {
+      _again = true;
+    } else {
+      unawaited(refresh(keepManual: true));
+    }
+  }
+
+  Future<void> refresh({bool keepManual = false}) async {
     if (refreshing || _closed) return;
     refreshing = true;
     active = false;
     _services.clear();
-    manual.clear();
+    if (!keepManual) manual.clear();
     changed();
     try {
       await _stop();
-      if (_closed) return;
+      if (_closed || _paused) return;
       addresses.clear();
       try {
         final interfaces = await NetworkInterface.list(
@@ -172,6 +183,9 @@ class Discovery {
       refreshing = false;
       if (_closed) {
         await _stop();
+      } else if (_again) {
+        _again = false;
+        unawaited(refresh(keepManual: true));
       } else {
         changed();
       }

@@ -26,6 +26,9 @@ def android_host(host):
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application android:allowBackup="false" android:fullBackupContent="false" android:usesCleartextTraffic="false"''')
@@ -35,12 +38,18 @@ def android_host(host):
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
             </intent-filter>
-        </activity>''')
+        </activity>
+        <service android:name=".ReceiveService" android:exported="false"
+            android:foregroundServiceType="connectedDevice" android:stopWithTask="false" />
+        <receiver android:name=".OfferAction" android:exported="false" />''')
     shutil.copyfile(overlay / 'launcher.xml', main / 'res/drawable/launcher.xml')
+    shutil.copyfile(overlay / 'notification.xml', main / 'res/drawable/notification.xml')
     activity, = main.rglob('MainActivity.kt')
     package = activity.read_text(encoding='utf-8').splitlines()[0]
-    shutil.copyfile(overlay / 'MainActivity.kt', activity)
-    replace(activity, 'package org.fossdrop.app', package)
+    for source in overlay.glob('*.kt'):
+        target = activity.with_name(source.name)
+        shutil.copyfile(source, target)
+        replace(target, 'package org.fossdrop.app', package)
     gradle = host / 'app/build.gradle.kts'
     replace(gradle, 'minSdk = flutter.minSdkVersion', 'minSdk = maxOf(24, flutter.minSdkVersion)')
     replace(gradle, 'defaultConfig {', '''externalNativeBuild {
@@ -64,6 +73,7 @@ dependencies {
 
 
 def desktop_host(host, target):
+    shutil.copyfile(ROOT / 'platform' / target / 'background.h', host / 'runner/background.h')
     with (host / 'CMakeLists.txt').open('a', encoding='utf-8') as out:
         out.write('''
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../native" fossdrop_native EXCLUDE_FROM_ALL)
@@ -72,6 +82,17 @@ install(FILES "$<TARGET_FILE:fossdrop_core>"
   DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
 ''')
     if target == 'windows':
+        replace(host / 'runner/flutter_window.h', '#include "win32_window.h"',
+                '#include "win32_window.h"\n#include "background.h"')
+        replace(host / 'runner/flutter_window.h', '  // The project to run.',
+                '  BackgroundReceiver receiver_;\n  // The project to run.')
+        window = host / 'runner/flutter_window.cpp'
+        replace(window, '  RegisterPlugins(flutter_controller_->engine());',
+                '''  RegisterPlugins(flutter_controller_->engine());
+  receiver_.attach(GetHandle(), flutter_controller_->engine()->messenger());''')
+        replace(window, '  // Give Flutter, including plugins,',
+                '''  if (receiver_.handle(message, lparam)) return 0;
+  // Give Flutter, including plugins,''')
         replace(host / 'runner/main.cpp', 'L"fossdrop"', f'L"{APP_NAME}"')
         replace(host / 'runner/Runner.rc', '"fossdrop"', f'"{APP_NAME}"')
         replace(host / 'runner/main.cpp', '  flutter::DartProject project', f'''  if (auto window = FindWindow(L"FLUTTER_RUNNER_WIN32_WINDOW", L"{APP_NAME}")) {{
@@ -82,6 +103,15 @@ install(FILES "$<TARGET_FILE:fossdrop_core>"
   flutter::DartProject project''')
     else:
         runner = host / 'runner/my_application.cc'
+        replace(runner, '#include "flutter/generated_plugin_registrant.h"',
+                '#include "flutter/generated_plugin_registrant.h"\n#include "background.h"')
+        replace(runner, '  gtk_widget_grab_focus(GTK_WIDGET(view));',
+                '  new BackgroundReceiver(window, view);\n  gtk_widget_grab_focus(GTK_WIDGET(view));')
+        with (host / 'runner/CMakeLists.txt').open('a', encoding='utf-8') as out:
+            out.write('''
+pkg_check_modules(TRAY REQUIRED IMPORTED_TARGET ayatana-appindicator3-0.1 libnotify)
+target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::TRAY)
+''')
         replace(runner, '"fossdrop"', f'"{APP_NAME}"')
         replace(runner, 'G_APPLICATION_NON_UNIQUE', 'static_cast<GApplicationFlags>(0)')
         replace(runner, '  GtkWindow* window =', '''  if (auto* existing = gtk_application_get_active_window(GTK_APPLICATION(application))) {

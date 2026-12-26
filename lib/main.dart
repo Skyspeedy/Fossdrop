@@ -574,6 +574,20 @@ class _HomeState extends State<Home> {
         if (model.pairing)
           Panel(child: Pairing(model))
         else ...[
+          SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+            title: const Text('Background receiving'),
+            subtitle: Text(
+              Platform.isAndroid
+                  ? 'Keep listening with a persistent notification.'
+                  : 'Close to the system tray. Choose Quit there to stop.',
+            ),
+            value: model.background.enabled,
+            onChanged: model.background.busy
+                ? null
+                : model.background.setEnabled,
+          ),
+          const SizedBox(height: 12),
           for (final row in model.transfers.values) transfer(row),
           LayoutBuilder(
             builder: (context, constraints) {

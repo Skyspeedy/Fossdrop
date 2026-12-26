@@ -96,7 +96,9 @@ class Engine {
         auto handle = listener.acceptOne();
         if (handle == invalid) continue;
         try {
-          launch({}, [this, socket = Socket(handle)](Job& job) mutable {
+          Socket connection(handle);
+          if (!listening) continue;
+          launch({}, [this, socket = std::move(connection)](Job& job) mutable {
             Channel channel(std::move(socket), identity, false, guard(job));
             incoming(job, channel);
             channel.finish();
@@ -124,6 +126,7 @@ class Engine {
   Socket listener;
   std::thread server;
   std::atomic<bool> stopping{false};
+  std::atomic<bool> listening{true};
   std::mutex mutex;
   std::condition_variable changed;
   Invitation invite;
@@ -208,6 +211,10 @@ class Engine {
 
 Fields Engine::call(const Fields& c) {
   if (c[0] == "info") return {identity.id, to_string(port), identity.secret};
+  if (c[0] == "listen") {
+    listening = c.at(1) == "on";
+    return {};
+  }
   if (c[0] == "poll") {
     Lock lock(mutex);
     if (events.empty()) return {};
@@ -301,6 +308,7 @@ void Engine::incoming(Job& job, Channel& ch) {
   auto request = ch.read(8s);
   require(request.size() >= 2 && request[0] == "FD1");
   Lock lock(mutex);
+  require(listening, "Receiver paused");
   job.pin = ch.peer;
   if (request[1] == "pair") {
     require(request.size() == 2);
