@@ -104,7 +104,11 @@ void main() {
   ) async {
     await home(tester);
     final pairDevice = find.text('Pair device');
-    await tester.scrollUntilVisible(pairDevice.hitTestable(), 160);
+    await tester.dragUntilVisible(
+      pairDevice.hitTestable(),
+      find.byType(ListView),
+      const Offset(0, -160),
+    );
     await tester.pumpAndSettle();
     await tester.tap(pairDevice.hitTestable());
     await tester.pumpAndSettle();

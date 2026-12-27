@@ -55,6 +55,34 @@ void main() {
     },
   );
 
+  test('straight-on QR survives a false finder pattern in the data', () {
+    // This pattern makes the perspective detector select an interior corner.
+    const packet =
+        'FDO1:7C5pnKDnmsumBeWArLC6xZvHrMnQNlrPHxCNQf4ufIRD3V-uBoVeBKdLmGMCqV0Fc'
+        'RIPcGAe1ZmC5sWNMQ_C7_QYqgg5-P2sZ6lhxeEsvbXkeRgLMks-a8JNmbcBC8pPR4Y'
+        'Z1qoD0qFuiqQu0Af0iOq82bVXazlWG6YzixdbjltBctqfnovkOOjQ4ta-NWi0JFd9M'
+        'gy9woZ9IYYkXTPVJVrE1Zuf_QEgEkV2_XTmDkUh0KHb9ws3pTDFOPTv2QdIpgLxy9'
+        'X-yibYQFAUa_-G5pnd_bBtsUk5a-Ljjpd180mnkOHQHPXJTvl8vFMYYoaSh3Bi8Io6'
+        'gvyGMlNzU0YIiEwHc_okZawIAQvQZs3n';
+    final modules = opticalModules([packet]);
+    const side = 77, scale = 6, quiet = 4;
+    const border = quiet * scale, size = (side + 2 * quiet) * scale;
+    final pixels = Uint8List(size * size)..fillRange(0, size * size, 235);
+    for (var y = border; y < size - border; y++) {
+      for (var x = border; x < size - border; x++) {
+        if (modules[(y ~/ scale - quiet) * side + x ~/ scale - quiet] != 0) {
+          pixels[y * size + x] = 16;
+        }
+      }
+    }
+    expect(
+      decodeOpticalImage(size, size, [
+        (bytes: pixels, row: size, pixel: 1),
+      ], false),
+      [packet],
+    );
+  });
+
   test(
     'rendered black-and-white and three-channel QR reconstruct one file',
     () async {

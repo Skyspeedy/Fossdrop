@@ -302,26 +302,33 @@ List<String> decodeOpticalImage(
     return const [];
   }
   final found = <String>{};
+  final pure = zx.DecodeHints()..put(zx.DecodeHintType.pureBarcode);
   for (final pixels in [
     if (channels) ...[green!, red!, blue!],
     greys,
   ]) {
-    try {
-      final source = zx.RGBLuminanceSource.crop(
-        pixels,
-        size,
-        size,
-        0,
-        0,
-        size,
-        size,
-      );
-      final text = zx.QRCodeReader()
-          .decode(zx.BinaryBitmap(zx.HybridBinarizer(source)))
-          .text;
-      if (text.startsWith(_prefix)) found.add(text);
-    } on Exception {
-      // An unfocused frame or unreadable colour layer is ordinary packet loss.
+    final source = zx.RGBLuminanceSource.crop(
+      pixels,
+      size,
+      size,
+      0,
+      0,
+      size,
+      size,
+    );
+    final bitmap = zx.BinaryBitmap(zx.HybridBinarizer(source));
+    // For a straight-on frame, the bounding box can recover a QR that the
+    // perspective detector missed (for example, after a false finder match).
+    for (final hints in [null, pure]) {
+      try {
+        final text = zx.QRCodeReader().decode(bitmap, hints: hints).text;
+        if (text.startsWith(_prefix)) {
+          found.add(text);
+          break;
+        }
+      } on Exception {
+        // An unreadable layer is ordinary packet loss.
+      }
     }
   }
   return found.toList();
