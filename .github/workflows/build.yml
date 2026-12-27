@@ -78,6 +78,10 @@ jobs:
         run: |
           flutter build linux --release --no-pub
           test -s build/linux/x64/release/bundle/lib/libfossdrop_core.so
+          readelf -d build/linux/x64/release/bundle/fossdrop | awk '
+            /NEEDED.*libgcc_s\.so/ { gcc = NR }
+            /NEEDED.*libflutter_linux_gtk\.so/ { flutter = NR }
+            END { if (!gcc || !flutter || gcc >= flutter) exit 1 }'
           tar czf build/fossdrop-linux.tar.gz -C build/linux/x64/release/bundle .
       - name: Restore native dependency cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

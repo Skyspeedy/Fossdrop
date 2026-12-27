@@ -37,7 +37,7 @@ def notifications(expected):
         time.sleep(0.25)
 
 
-def tap_document(*labels):
+def tap_document(*labels, allow_restored_folder=False):
     deadline = time.monotonic() + 15
     seen = []
     path = '/sdcard/fossdrop-ui.xml'
@@ -49,9 +49,15 @@ def tap_document(*labels):
             time.sleep(0.25)
             continue
         tree = ET.fromstring(adb('shell', 'cat', path))
-        seen = [node.get('text') or node.get('content-desc') for node in tree.iter('node')]
-        for node in tree.iter('node'):
-            if not node.get('package', '').endswith('.documentsui') or node.get('enabled') != 'true':
+        nodes = [node for node in tree.iter('node') if node.get('package', '').endswith('.documentsui')]
+        seen = [node.get('text') or node.get('content-desc') for node in nodes]
+        # ACTION_OPEN_DOCUMENT_TREE can reopen the last file pick's directory
+        # without a roots drawer. Require both its name and its contents.
+        if allow_restored_folder and FIXTURE in seen and FILENAME in seen:
+            print('DocumentsUI restored the fixture folder', flush=True)
+            return False
+        for node in nodes:
+            if node.get('enabled') != 'true':
                 continue
             names = (node.get('text', '').casefold(), node.get('content-desc', '').casefold())
             if any(label.casefold() in names for label in labels):
@@ -59,13 +65,14 @@ def tap_document(*labels):
                 if x1 < x2 and y1 < y2:
                     adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
                     print(f'DocumentsUI selected {labels}', flush=True)
-                    return
+                    return True
         time.sleep(0.25)
     raise AssertionError(f'Cannot find {labels} in DocumentsUI: {[label for label in seen if label]}')
 
 
-def open_fixture():
-    tap_document('Show roots')
+def open_fixture(*, allow_restored_folder=False):
+    if not tap_document('Show roots', allow_restored_folder=allow_restored_folder):
+        return
     device = adb('shell', 'settings', 'get', 'global', 'device_name')
     tap_document(device, 'Internal storage')
     tap_document(FIXTURE)
@@ -102,7 +109,7 @@ def check(stage):
     elif stage == 'pick':
         pick_after_recreation()
     elif stage == 'folder':
-        open_fixture()
+        open_fixture(allow_restored_folder=True)
         tap_document('Use this folder')
         tap_document('Allow')
     elif stage == 'home':

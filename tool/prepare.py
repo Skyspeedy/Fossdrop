@@ -123,6 +123,10 @@ install(FILES "$<TARGET_FILE:fossdrop_core>"
             out.write('''
 pkg_check_modules(TRAY REQUIRED IMPORTED_TARGET ayatana-appindicator3-0.1 libnotify)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::TRAY)
+# Flutter 3.50 exports a conflicting unwinder (flutter/flutter#196402).
+# Load the system C++ unwinder first, including for dlopened FFI libraries.
+target_link_options(${BINARY_NAME} PRIVATE
+  "LINKER:--push-state,--no-as-needed,-lgcc_s,--pop-state")
 ''')
         replace(runner, '"fossdrop"', f'"{APP_NAME}"')
         replace(runner, 'G_APPLICATION_NON_UNIQUE', 'static_cast<GApplicationFlags>(0)')
