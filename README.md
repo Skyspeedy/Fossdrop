@@ -2,7 +2,7 @@
 
 Private sharing between paired Android, Windows and Linux devices. Apache-2.0.
 
-## Phase 4 · 0.4.0 test builds
+## Phase 5 · 0.5.0 test builds
 
 Choose a file, image or text, choose a paired device, and send on your LAN. No account,
 relay, Internet connection or Google Play Services are needed to share. Pairing
@@ -10,15 +10,16 @@ uses EC-JPAKE and confirmation on both devices; transfers use pinned mutual TLS
 and SHA-256. See [architecture and trust boundaries](docs/architecture.md).
 
 Phase 1 was approved after two physical Android phones successfully paired,
-transferred files both ways, declined a file and restarted. The Windows build
-has not yet been tested on a physical PC.
+transferred files both ways, declined a file and restarted. Those results are
+for Phase 1; this build has not been tested on physical devices.
 
 **UNVERIFIED on physical devices:** all changes since Phase 1, including
 Android background receiving (Home, Recents and lock screen), notification
-actions, activity reattachment and Android system sharing. Windows and Linux
-builds, tray behavior, notifications and cross-platform transfers also need
-physical testing, as do the text and image pickers, preview and clipboard.
-Background receiving is experimental and off by default.
+actions, activity reattachment, Android system sharing, cancel/resume, and the
+text and image pickers, preview and clipboard. Android camera QR scans, Windows
+and Linux desktop behavior (including image import, tray and notifications),
+and cross-platform transfers also need physical testing. Background receiving
+is experimental and off by default.
 
 1. Sign in to GitHub and open [Build apps](https://github.com/Skyspeedy/Fossdrop/actions/workflows/build.yml).
 2. Open the latest successful run. Under **Artifacts**, download `android-<number>`,
@@ -56,6 +57,18 @@ CI keeps artifacts for 14 days. Building does not publish a GitHub Release.
 5. Try a larger file. Cancel during progress, choose **Resume** on the sender,
    then pick the same peer. The receiver rechecks permission and the partial
    file. After a restart choose the same unchanged file again to resume.
+
+### QR compatibility and speed
+
+FossDrop uses a standard black-and-white QR. Android reads it with the camera;
+Windows and Linux open a QR image. The eight-digit code is still available.
+An automated test renders a pairing screen and decodes its screenshot with
+the desktop reader, checking that the full pin and leading zeroes survive.
+
+**UNVERIFIED on physical devices:** camera scan speed and any colour QR
+advantage. No colour QR mode is enabled or shipped in this build. See the
+[real-camera benchmark protocol](docs/qr-benchmark.md) for what would justify
+changing the default.
 
 ### Test text and images
 

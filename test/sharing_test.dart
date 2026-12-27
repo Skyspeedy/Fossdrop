@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
+import 'dart:io';
+import 'dart:ui' show ImageByteFormat;
+
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:fossdrop/discovery.dart';
@@ -30,12 +34,17 @@ void main() {
   });
   tearDown(() => session.dispose());
 
-  Future<void> home(WidgetTester tester) async {
+  Future<void> home(WidgetTester tester, {Key? capture}) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(MaterialApp(home: Home('FossDrop', session)));
+    final home = Home('FossDrop', session);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: capture == null ? home : RepaintBoundary(key: capture, child: home),
+      ),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -118,5 +127,38 @@ void main() {
       '4567',
       '00006189',
     ]);
+  });
+
+  testWidgets('desktop QR decoding reads the displayed invitation screenshot', (
+    tester,
+  ) async {
+    const capture = ValueKey('invitation screenshot');
+    session.showPairing(true);
+    await home(tester, capture: capture);
+    await tester.tap(find.text('Show QR and code'));
+    await tester.pumpAndSettle();
+
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(capture),
+    );
+    await tester.runAsync(() async {
+      final temp = await Directory.systemTemp.createTemp('fossdrop-qr-');
+      try {
+        final screenshot = await boundary.toImage(pixelRatio: 2);
+        try {
+          final png = (await screenshot.toByteData(format: ImageByteFormat.png))!;
+          final file = await File('${temp.path}/invite.png').writeAsBytes(
+            png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
+          );
+          final invite = Invite.parse(await decodeQrImage(file.path));
+          expect(invite.pin, session.pin);
+          expect(invite.code, '00123456');
+        } finally {
+          screenshot.dispose();
+        }
+      } finally {
+        await temp.delete(recursive: true);
+      }
+    });
   });
 }

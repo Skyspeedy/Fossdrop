@@ -130,30 +130,30 @@ Future<String?> scanCode() async {
       XTypeGroup(label: 'QR image', extensions: ['png', 'jpg', 'jpeg']),
     ],
   );
-  if (file == null) return null;
-  final path = file.path;
-  return Isolate.run(() {
-    final source = File(path);
-    if (source.lengthSync() > 8 * 1024 * 1024)
-      throw const FormatException('QR image too large.');
-    final bytes = source.readAsBytesSync();
-    final decoder = image.findDecoderForData(bytes);
-    final info = decoder?.startDecode(bytes);
-    if (info == null || info.width * info.height > 16000000) {
-      throw const FormatException('Choose a smaller PNG or JPEG.');
-    }
-    final frame = decoder!.decodeFrame(0)!;
-    final pixels = frame
-        .convert(numChannels: 4)
-        .getBytes(order: image.ChannelOrder.rgba);
-    final luminance = RGBLuminanceSource(
-      frame.width,
-      frame.height,
-      pixels.buffer.asInt32List(),
-    );
-    return QRCodeReader().decode(BinaryBitmap(HybridBinarizer(luminance))).text;
-  });
+  return file == null ? null : await decodeQrImage(file.path);
 }
+
+Future<String> decodeQrImage(String path) => Isolate.run(() {
+  final source = File(path);
+  if (source.lengthSync() > 8 * 1024 * 1024)
+    throw const FormatException('QR image too large.');
+  final bytes = source.readAsBytesSync();
+  final decoder = image.findDecoderForData(bytes);
+  final info = decoder?.startDecode(bytes);
+  if (info == null || info.width * info.height > 16000000) {
+    throw const FormatException('Choose a smaller PNG or JPEG.');
+  }
+  final frame = decoder!.decodeFrame(0)!;
+  final pixels = frame
+      .convert(numChannels: 4)
+      .getBytes(order: image.ChannelOrder.rgba);
+  final luminance = RGBLuminanceSource(
+    frame.width,
+    frame.height,
+    pixels.buffer.asInt32List(),
+  );
+  return QRCodeReader().decode(BinaryBitmap(HybridBinarizer(luminance))).text;
+});
 
 String fileSize(int bytes) {
   const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];

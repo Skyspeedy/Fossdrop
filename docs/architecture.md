@@ -109,3 +109,12 @@ OS device names are untrusted. Group formation refreshes mDNS and shows the
 local address for manual routing. A group is only a network; device selection,
 pairing, policy and the native transfer protocol are unchanged. No global
 process network binding or persistent radio preference is installed.
+
+## Phase 5 QR compatibility
+
+Standard black-on-white QR remains the default. The Android QR-only camera
+scanner and the desktop image reader feed the same invitation parser. A QR
+selects the same single-use invitation as the eight-digit code. It does not
+change expiry, comparison or consent. The screenshot round-trip exercises the
+renderer and desktop decoder together. See [QR benchmark](qr-benchmark.md) for
+the real-camera test required before considering a different encoding.
