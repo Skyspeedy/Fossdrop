@@ -20,6 +20,8 @@ def notifications(expected):
         keys = adb('shell', 'cmd', 'notification', 'list').splitlines()
         active = {int(parts[2]) for key in keys if len(parts := key.split('|')) >= 4
                   and parts[1] == PACKAGE}
+        # AOSP can add an auto-group summary under the app's package.
+        active.discard(2147483647)  # NotificationManagerService: Integer.MAX_VALUE
         if active == expected:
             print(f'Android notification IDs verified: {sorted(active)}', flush=True)
             return

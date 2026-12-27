@@ -11,7 +11,13 @@ and SHA-256. See [architecture and trust boundaries](docs/architecture.md).
 
 Phase 1 was approved after two physical Android phones successfully paired,
 transferred files both ways, declined a file and restarted. The Windows build
-has not yet been tested on a physical PC. The following tests cover Phase 2.
+has not yet been tested on a physical PC.
+
+**UNVERIFIED on physical devices:** all changes since Phase 1, including
+Android background receiving (Home, Recents and lock screen), notification
+actions, activity reattachment and Android system sharing. Windows and Linux
+builds, tray behavior, notifications and cross-platform transfers also need
+physical testing. Background receiving is experimental and off by default.
 
 1. Sign in to GitHub and open [Build apps](https://github.com/Skyspeedy/Fossdrop/actions/workflows/build.yml).
 2. Open a successful Phase 2 run. Under **Artifacts**, download `android-<number>`,
