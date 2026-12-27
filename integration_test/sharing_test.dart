@@ -172,6 +172,10 @@ void main() {
     }
 
     const note = '  Café 🍵\nhttps://example.org/  ';
+    // On small screens Clear scrolls the header out of the lazy list.
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, 1000));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Send'));
     await tester.tap(find.text('Send'));
     await tester.pumpAndSettle();
