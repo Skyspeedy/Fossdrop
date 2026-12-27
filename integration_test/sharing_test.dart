@@ -69,16 +69,21 @@ void main() {
       return fields;
     }
 
+    Future<void> tapVisible(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target.hitTestable());
+    }
+
     await tester.pumpWidget(MaterialApp(home: Home('FossDrop', session)));
     await until(() => !session.discovery.refreshing, 'start discovery');
     expect(session.background.enabled, isFalse);
     await tester.tap(find.text('Background receiving'));
     await until(() => !session.background.busy, 'enable background receiving');
     expect(session.background.enabled, isTrue, reason: session.message);
-    await tester.ensureVisible(find.text('Pair device'));
-    await tester.tap(find.text('Pair device'));
+    await tapVisible(find.text('Pair device'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Show QR and code'));
+    await tapVisible(find.text('Show QR and code'));
     await tester.pumpAndSettle();
     peer.call([
       'pair',
@@ -133,8 +138,7 @@ void main() {
       of: find.byType(ListTile),
       matching: find.text('Send'),
     );
-    await tester.ensureVisible(send);
-    await tester.tap(send);
+    await tapVisible(send);
     final offer = await event('offer');
     expect(offer[3], 'sample.bin');
     peer.call(['reply', offer[1], 'yes']);
@@ -142,8 +146,7 @@ void main() {
     expect(await File(received[3]).readAsBytes(), orderedEquals(bytes));
     await until(() => session.transfers.isEmpty, 'verify');
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Clear'));
-    await tester.tap(find.text('Clear'));
+    await tapVisible(find.text('Clear'));
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
@@ -176,8 +179,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView), const Offset(0, 1000));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Send'));
-    await tester.tap(find.text('Send'));
+    await tapVisible(find.text('Send'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Text'));
     await tester.pumpAndSettle();
@@ -187,8 +189,7 @@ void main() {
     await tester.pumpAndSettle();
     final draft = session.sharing!;
     expect(session.transfers, isEmpty);
-    await tester.ensureVisible(send);
-    await tester.tap(send);
+    await tapVisible(send);
     final textOffer = await event('offer');
     expect(textOffer[3], 'Shared text.txt');
     peer.call(['reply', textOffer[1], 'yes']);
