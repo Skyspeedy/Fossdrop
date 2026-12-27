@@ -155,13 +155,11 @@ void main() {
         .writeAsBytes(opticalBytes);
     final optical = await scan(sample, 'sample.bin');
     Future<bool> decideOptical(String action) async {
+      final context = tester.element(find.byType(Home));
       final pending = session.receiveOptical(
         sender,
         optical,
-        confirm: () {
-          final context = tester.element(find.byType(Home));
-          return reviewOptical(context, sender, optical);
-        },
+        confirm: () => reviewOptical(context, sender, optical),
       );
       await until(
         () => find.text('Accept file QR?').evaluate().isNotEmpty,
