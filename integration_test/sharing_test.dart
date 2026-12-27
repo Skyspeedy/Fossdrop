@@ -83,7 +83,9 @@ void main() {
     await tester.tap(find.text('Background receiving'));
     await until(() => !session.background.busy, 'enable background receiving');
     expect(session.background.enabled, isTrue, reason: session.message);
-    await tapVisible(find.text('Pair device'));
+    final pairDevice = find.text('Pair device');
+    await tester.scrollUntilVisible(pairDevice.hitTestable(), 160);
+    await tapVisible(pairDevice);
     await tester.pumpAndSettle();
     await tapVisible(find.text('Show QR and code'));
     await tester.pumpAndSettle();

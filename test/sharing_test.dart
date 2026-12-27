@@ -103,8 +103,10 @@ void main() {
     tester,
   ) async {
     await home(tester);
-    await tester.ensureVisible(find.text('Pair device'));
-    await tester.tap(find.text('Pair device'));
+    final pairDevice = find.text('Pair device');
+    await tester.scrollUntilVisible(pairDevice.hitTestable(), 160);
+    await tester.pumpAndSettle();
+    await tester.tap(pairDevice.hitTestable());
     await tester.pumpAndSettle();
     await tester.tap(find.text('Show QR and code'));
     await tester.pumpAndSettle();
