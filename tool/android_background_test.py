@@ -9,9 +9,10 @@ import xml.etree.ElementTree as ET
 
 PACKAGE = 'org.fossdrop.fossdrop'
 PORT = 'tcp:48131'
-FIXTURE = 'FossDropFixture'
+# Sort before Android's stock folders even on the small AOSP display.
+FIXTURE = '000FossDropFixture'
 FILENAME = 'selection.txt'
-DOCUMENTS = f'/sdcard/Documents/{FIXTURE}'
+DOCUMENTS = f'/sdcard/{FIXTURE}'
 FONT = 'font_weight_adjustment'
 
 
@@ -37,10 +38,18 @@ def notifications(expected):
 
 
 def tap_document(*labels):
-    deadline = time.monotonic() + 10
-    while True:
-        adb('shell', 'uiautomator', 'dump', '/sdcard/fossdrop-ui.xml')
-        tree = ET.fromstring(adb('shell', 'cat', '/sdcard/fossdrop-ui.xml'))
+    deadline = time.monotonic() + 15
+    seen = []
+    path = '/sdcard/fossdrop-ui.xml'
+    while time.monotonic() < deadline:
+        # During a window transition uiautomator can exit 0 with a null root,
+        # leaving either no file or the previous screen's stale hierarchy.
+        status = adb('shell', 'uiautomator', 'dump', path)
+        if 'dumped to:' not in status:
+            time.sleep(0.25)
+            continue
+        tree = ET.fromstring(adb('shell', 'cat', path))
+        seen = [node.get('text') or node.get('content-desc') for node in tree.iter('node')]
         for node in tree.iter('node'):
             if not node.get('package', '').endswith('.documentsui') or node.get('enabled') != 'true':
                 continue
@@ -49,18 +58,16 @@ def tap_document(*labels):
                 x1, y1, x2, y2 = map(int, re.findall(r'\d+', node.get('bounds', '')))
                 if x1 < x2 and y1 < y2:
                     adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
+                    print(f'DocumentsUI selected {labels}', flush=True)
                     return
-        if time.monotonic() > deadline:
-            seen = [node.get('text') or node.get('content-desc') for node in tree.iter('node')]
-            raise AssertionError(f'Cannot find {labels} in DocumentsUI: {[label for label in seen if label]}')
         time.sleep(0.25)
+    raise AssertionError(f'Cannot find {labels} in DocumentsUI: {[label for label in seen if label]}')
 
 
 def open_fixture():
     tap_document('Show roots')
     device = adb('shell', 'settings', 'get', 'global', 'device_name')
     tap_document(device, 'Internal storage')
-    tap_document('Documents')
     tap_document(FIXTURE)
 
 

@@ -154,7 +154,7 @@ jobs:
             export LIBGL_ALWAYS_SOFTWARE=1
             openssl rand -hex 24 | gnome-keyring-daemon --unlock --components=secrets
             dunst &
-            flutter test --no-pub -d linux integration_test/sharing_test.dart
+            flutter test --no-pub --reporter expanded -d linux integration_test/sharing_test.dart
           '
       - name: Run Windows app and test the native session
         if: matrix.target == 'windows'

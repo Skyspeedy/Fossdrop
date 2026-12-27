@@ -127,6 +127,7 @@ void main() {
     await until(() => session.inbox.isNotEmpty, 'receive');
     final receivedPath = session.inbox.single.source.path;
     expect(await File(receivedPath).readAsBytes(), orderedEquals(bytes));
+    debugPrint('Native session: paired and verified IP receipt');
 
     final opticalKey = paired[4];
     var sender = session.peers[route.pin]!;
@@ -235,6 +236,7 @@ void main() {
     );
     final autoPath = session.inbox.first.source.path;
     expect(await File(autoPath).readAsBytes(), orderedEquals(opticalBytes));
+    debugPrint('Native session: verified optical consent, restart, replay and automatic receipt');
     session.enableOptical(false);
 
     await tester.pumpWidget(MaterialApp(home: Home('FossDrop', session)));
@@ -331,6 +333,7 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     await session.clearRecent();
     expect(await File(item.path).exists(), isFalse);
+    debugPrint('Native session: verified return transfer, clear, text and image');
 
     if (emulator) {
       await android('share');
@@ -368,7 +371,7 @@ void main() {
       await browseFiles();
       await tapVisible(find.text('Add a local folder'));
       await android('folder');
-      final folder = find.text('FossDropFixture');
+      final folder = find.text('000FossDropFixture');
       await until(() => folder.evaluate().isNotEmpty, 'retained folder grant');
       await tapVisible(folder);
       await until(
@@ -448,5 +451,6 @@ void main() {
     await event('removed');
     await session.settingsSaved;
     await tester.pumpWidget(const SizedBox.shrink());
+    debugPrint('Native session: verified background receipt and peer removal');
   });
 }
