@@ -1,43 +1,35 @@
-# Pairing QR benchmark
+# Screen-to-camera file transfer benchmark
 
-**Status: UNVERIFIED.** No physical-camera comparison has been run. The
-shipping baseline is standard black-on-white QR with a white border. Android
-uses the QR-only ZXing scanner; Windows and Linux open an image with a
-luminance-based decoder. The screenshot round-trip checks compatibility with
-the desktop decoder; it does not measure focus, glare or scan speed.
+**Phase 5: UNFINISHED. Real-camera performance: UNVERIFIED.** Neither optical
+file transfer mode is implemented in 0.5.0. The pairing QR screenshot test
+does not measure file transfer.
 
-Changing only the ink colour leaves the same QR payload and module count. The
-camera and desktop readers decode brightness, so recolouring can reduce
-contrast and has no built-in speed advantage. A format that packs different
-data into separate colour channels would need a different decoder; it cannot
-replace a QR that the current readers understand. Evaluate an alternate format
-in a separate, explicitly enabled experiment if a candidate is available.
+## Question
 
-## Physical-device procedure
+Can a camera recover more **verified file bytes per second** from a sequence
+of multicolour QR frames than from black-and-white QR frames? Colour must
+carry additional data for this experiment. Both variants must carry the file
+itself through the camera, with no file bytes supplied over IP.
 
-1. Compare the shipping QR with one candidate at a time. Use the same
-   invitation format and exact payload per matched trial, displayed at the
-   same physical size on the same screen. Keep the screen brightness and quiet
-   zone fixed. Record the app/decoder builds, phone models and OS versions,
-   screen setup, distance and lighting. Use dummy payloads for timed trials;
-   confirm the winning candidate separately with fresh live invitations.
-2. Use at least two Android camera models. Test straight-on and angled views,
-   normal and dim light, and glare, at both near and farther distances. Keep
-   framing and camera settings matched. Randomize baseline/candidate order and
-   run at least 30 trials per variant per device and condition. Use the normal
-   scanner pipeline, with the camera already running and the frame initially
-   clear of the code. Report cold scanner startup separately if measured.
-3. Time from first visibility of the full symbol in the camera feed to the
-   first exact decoded invitation. Count no decode within five seconds and
-   wrong decodes separately; record five seconds for timed-out trials in the
-   timing summary so slow or failed scans cannot improve the reported numbers.
-   Report trial counts, median and 95th-percentile latency, exact-decode rate,
-   timeouts and wrong payloads per device and condition. Keep network discovery
-   and confirmation outside this timing interval.
-4. Set the minimum useful improvement before collecting data. Require a
-   repeatable improvement in median and tail latency that meets that threshold,
-   without a drop in exact-decode rate or any wrong payloads, before considering
-   a new default. Also verify desktop PNG and JPEG import for any replacement,
-   plus the eight-digit fallback and live pairing. Confirm the full pin and
-   code are preserved and that expiry, single use and confirmation on both
-   devices still work. Record the results before changing the default.
+## Matched trials
+
+1. Use identical synthetic binary files at several sizes, including one that
+   requires many frames. Record the original byte count and SHA-256 digest.
+   Use equivalent framing, error recovery and integrity checks in both modes.
+2. Use the same screen, camera, symbol dimensions, brightness, distance,
+   angle and lighting for each matched pair. Record frame rate, payload per
+   frame, redundancy, device models and app builds. Vary lighting and angle
+   across trials. Alternate which mode runs first and swap phone roles.
+3. Start each run with an empty receiver and the camera ready. Time from the
+   first displayed file frame through reconstruction and SHA-256 verification.
+   Include repeated frames, recovery and retries. Compare the result byte for
+   byte with the source. Record missing and duplicate frames, timeouts and
+   incorrect files. Use the same predeclared timeout for both modes per size.
+4. Report successes out of all attempts, median and 95th-percentile completion
+   times for successful runs, and total verified original bytes divided by
+   total elapsed seconds across **all** attempts. Failed attempts contribute
+   time but zero verified bytes. Count each completed file only once per run.
+
+Only claim a speed improvement if real devices show a repeatable throughput
+gain without reduced completion rates or incorrectly accepted files. A higher
+theoretical capacity per frame alone is insufficient.

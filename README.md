@@ -2,7 +2,7 @@
 
 Private sharing between paired Android, Windows and Linux devices. Apache-2.0.
 
-## Phase 5 · 0.5.0 test builds
+## 0.5.0 test builds
 
 Choose a file, image or text, choose a paired device, and send on your LAN. No account,
 relay, Internet connection or Google Play Services are needed to share. Pairing
@@ -58,17 +58,18 @@ CI keeps artifacts for 14 days. Building does not publish a GitHub Release.
    then pick the same peer. The receiver rechecks permission and the partial
    file. After a restart choose the same unchanged file again to resume.
 
-### QR compatibility and speed
+### Pairing QR and file transfer
 
-FossDrop uses a standard black-and-white QR. Android reads it with the camera;
-Windows and Linux open a QR image. The eight-digit code is still available.
-An automated test renders a pairing screen and decodes its screenshot with
-the desktop reader, checking that the full pin and leading zeroes survive.
+**Pairing** uses a standard black-and-white QR or an eight-digit code. The
+automated screenshot test checks that the desktop reader recovers the full
+pin and code from a pairing invitation.
 
-**UNVERIFIED on physical devices:** camera scan speed and any colour QR
-advantage. No colour QR mode is enabled or shipped in this build. See the
-[real-camera benchmark protocol](docs/qr-benchmark.md) for what would justify
-changing the default.
+**Phase 5 — multicolour QR file transfer: UNFINISHED.** The planned sender
+displays a sequence of QR frames carrying file data. The receiver's camera
+reads the frames so the app can reconstruct and verify the file. Version
+0.5.0 transfers files over IP only. Optical transfer speed is **UNVERIFIED**;
+the [camera benchmark](docs/qr-benchmark.md) compares verified file bytes per
+second with multicolour versus black-and-white frames.
 
 ### Test text and images
 

@@ -110,11 +110,20 @@ local address for manual routing. A group is only a network; device selection,
 pairing, policy and the native transfer protocol are unchanged. No global
 process network binding or persistent radio preference is installed.
 
-## Phase 5 QR compatibility
+## Phase 5 optical file transfer (planned)
 
-Standard black-on-white QR remains the default. The Android QR-only camera
-scanner and the desktop image reader feed the same invitation parser. A QR
-selects the same single-use invitation as the eight-digit code. It does not
-change expiry, comparison or consent. The screenshot round-trip exercises the
-renderer and desktop decoder together. See [QR benchmark](qr-benchmark.md) for
-the real-camera test required before considering a different encoding.
+The standard QR and eight-digit code are single-use pairing invitations.
+Only the invitation parser consumes those payloads. The existing screenshot
+round-trip test covers this path.
+
+The multicolour experiment targets the file data path. After file and paired
+recipient selection, the sender would display successive chunks as frames.
+The receiver would collect them by camera, ignore duplicates, recover missing
+chunks and verify the reconstructed file before adding it to Recently received.
+The experiment must be opt-in and off by default.
+
+Screen contents can be recorded by anyone in view. Before sending user files,
+the optical transport must preserve recipient confidentiality, sender
+authentication and consent. The existing IP connection's mutual TLS does not
+protect pixels displayed outside that connection. Use synthetic data for the
+[file transfer benchmark](qr-benchmark.md) until these requirements are met.
