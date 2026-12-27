@@ -13,6 +13,7 @@ import 'background.dart';
 import 'discovery.dart';
 import 'engine.dart';
 import 'files.dart';
+import 'radios.dart';
 
 class Peer {
   const Peer(this.pin, this.name, {this.auto = false});
@@ -76,6 +77,7 @@ class Session extends ChangeNotifier {
   final String name, pin;
   late final Discovery discovery;
   late final Background background;
+  Radios? radios;
 
   Session(this._engine, this.name, this.pin, int port) {
     discovery = Discovery(pin, name, port, _change);
@@ -161,6 +163,9 @@ class Session extends ChangeNotifier {
       }
       model.inbox.sort((a, b) => b.modified.compareTo(a.modified));
       if (Platform.isAndroid) {
+        model.radios = Radios(model.discovery, () => {
+          for (final peer in model.peers.values) peer.pin: peer.name,
+        }, model.notice);
         platform.setMethodCallHandler((call) async {
           if (call.method == 'share') {
             await model._shared(call.arguments as Map<Object?, Object?>);
@@ -248,6 +253,7 @@ class Session extends ChangeNotifier {
           message = 'Paired with ${e[3]}';
         case 'removed':
           peers.remove(e[2]);
+          discovery.bluetooth.remove(e[2]);
           discovery.manual.remove(e[2]);
           requests.removeWhere((id, request) {
             if (request.pin != e[2]) return false;
@@ -481,6 +487,7 @@ class Session extends ChangeNotifier {
       if (endpoint == null) peer.pin,
     ]);
     discovery.manual.remove(peer.pin);
+    discovery.bluetooth.remove(peer.pin);
     peers.remove(peer.pin);
     _persist();
     _change();
@@ -519,6 +526,7 @@ class Session extends ChangeNotifier {
     _disposed = true;
     _timer?.cancel();
     background.close();
+    radios?.close();
     if (Platform.isAndroid) platform.setMethodCallHandler(null);
     discovery.close();
     _engine.close();

@@ -69,8 +69,10 @@ class Discovery {
   static const serviceType = '_fossdrop._tcp';
   final _services = <String, Endpoint>{};
   final manual = <String, Endpoint>{};
+  final bluetooth = <String, Endpoint>{};
   final addresses = <String>[];
   Map<String, Endpoint> get nearby => {
+    ...bluetooth,
     for (final e in _services.values) e.pin: e,
     ...manual,
   };

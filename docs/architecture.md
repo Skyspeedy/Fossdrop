@@ -93,3 +93,19 @@ Android prioritizes an attached stream over caption text. Images use the
 original file stream. Suffixes are UI hints only. Preview is explicitly invoked
 and restricted by decoder, dimensions and byte count. No preview is needed to
 receive, verify, save or clear an item.
+
+## Phase 4 Android radio experiments
+
+The attached Activity owns the radio channel. Permission requests occur on
+explicit start only. BLE uses non-connectable service data: four bytes of
+public pin prefix, private IPv4 and big-endian TCP port. This exposes a
+correlatable identifier and local address to nearby observers. Only one
+unambiguous saved pin can resolve a hint. Unknown, self, expired and malformed
+hints are dropped. Manual and mDNS routes take precedence. A spoofed hint can
+disrupt discovery but cannot change the full pin passed to the TLS client.
+
+Android Wi-Fi P2P discovers devices and requests a group after a user choice.
+OS device names are untrusted. Group formation refreshes mDNS and shows the
+local address for manual routing. A group is only a network; device selection,
+pairing, policy and the native transfer protocol are unchanged. No global
+process network binding or persistent radio preference is installed.

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'files.dart';
 import 'pairing.dart';
+import 'radios.dart';
 import 'session.dart';
 
 Future<void> main() async {
@@ -313,6 +314,8 @@ class _HomeState extends State<Home> {
 
   Widget peerRow(Peer peer, bool online, Source? selected) {
     final manual = model.discovery.manual.containsKey(peer.pin);
+    final bluetooth = model.discovery.bluetooth[peer.pin];
+    final viaBle = bluetooth != null && model.discovery.nearby[peer.pin] == bluetooth;
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       leading: CircleAvatar(
@@ -331,7 +334,7 @@ class _HomeState extends State<Home> {
         '${manual
             ? 'Manual IP'
             : online
-            ? 'Nearby'
+            ? (viaBle ? 'BLE · LAN' : 'Nearby')
             : 'Offline'} · ${peer.auto ? 'Auto-accept' : 'Ask first'}',
       ),
       onTap: selected != null && online
@@ -584,6 +587,56 @@ class _HomeState extends State<Home> {
     ),
   );
 
+  Widget radioOptions(Radios radios) {
+    final addresses = {
+      if (radios.groupIp != null) radios.groupIp!,
+      for (final address in model.discovery.addresses) address.split(':').first,
+    };
+    return ExpansionTile(
+      tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+      title: const Text('Nearby radios · Experimental'),
+      subtitle: Text([
+        if (radios.ble) 'Bluetooth active',
+        if (radios.direct) 'Wi-Fi Direct active',
+        if (!radios.ble && !radios.direct) 'Off',
+      ].join(' · ')),
+      children: [
+        const Text('Bluetooth: find paired devices on the same network. Advertise a local address and short key ID for two minutes.'),
+        if (radios.ble)
+          TextButton(onPressed: radios.busy ? null : () => radios.command('stopBle'),
+              child: const Text('Stop Bluetooth discovery'))
+        else if (addresses.isEmpty)
+          const Text('Connect to a network and refresh discovery first.')
+        else
+          for (final ip in addresses)
+            TextButton.icon(
+              onPressed: radios.busy ? null : () => radios.command('ble', ip),
+              icon: const Icon(Icons.bluetooth),
+              label: Text('Discover via BLE · $ip'),
+            ),
+        const Divider(),
+        const Text('Wi-Fi Direct: search on both phones, select the other phone on one, then approve Android’s prompt. Pairing is a separate step.'),
+        if (radios.status.isNotEmpty) Text(radios.status),
+        if (radios.groupIp != null)
+          SelectableText('This device · ${radios.groupIp}:${model.discovery.port}'),
+        for (final peer in radios.peers.entries)
+          ListTile(
+            title: Text(peer.value.replaceAll(RegExp(r'[\x00-\x1f\u202a-\u202e\u2066-\u2069]'), ''),
+                maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text(peer.key),
+            trailing: const Icon(Icons.wifi),
+            onTap: radios.busy ? null : () => radios.command('connect', peer.key),
+          ),
+        if (radios.groupIp == null)
+          TextButton(onPressed: radios.busy ? null : () => radios.command('direct'),
+              child: const Text('Find Wi-Fi Direct devices')),
+        if (radios.direct)
+          TextButton(onPressed: radios.busy ? null : () => radios.command('stopDirect'),
+              child: const Text('Stop Wi-Fi Direct')),
+      ],
+    );
+  }
+
   Widget body() {
     final discovery = model.discovery;
     return ListView(
@@ -681,6 +734,7 @@ class _HomeState extends State<Home> {
                 ? null
                 : model.background.setEnabled,
           ),
+          if (model.radios case final radios?) radioOptions(radios),
           const SizedBox(height: 12),
           for (final row in model.transfers.values) transfer(row),
           LayoutBuilder(

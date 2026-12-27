@@ -24,6 +24,7 @@ class MainActivity : FlutterActivity() {
     private var export: File? = null
     private var ready = false
     private var pending: Map<String, String>? = null
+    private lateinit var radios: NearbyRadios
 
     // Let Flutter create the first engine (including test entry points). The
     // service and any later activity then use that same isolate and listener.
@@ -36,6 +37,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(engine)
         ready = ReceiverHost.engine === engine
         ReceiverHost.attach(this, engine)
+        radios = NearbyRadios(this, engine.dartExecutor.binaryMessenger)
         channel = MethodChannel(engine.dartExecutor.binaryMessenger, "org.fossdrop/files")
         channel.setMethodCallHandler { call, result ->
             if (call.method == "ready") {
@@ -86,11 +88,14 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         if (code == ReceiverHost.PERMISSION) ReceiverHost.permissionResult(this)
+        else if (code == NearbyRadios.PERMISSION) radios.permissionResult()
         else super.onRequestPermissionsResult(code, permissions, results)
     }
 
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {
-        if (ReceiverHost.detach(this)) channel.setMethodCallHandler(null)
+        val current = ReceiverHost.detach(this)
+        radios.close(current)
+        if (current) channel.setMethodCallHandler(null)
         response?.success(null)
         response = null
         super.cleanUpFlutterEngine(engine)
@@ -194,6 +199,11 @@ class MainActivity : FlutterActivity() {
                 main.post { reply.error("write", "Could not save a copy", null) }
             }
         }
+    }
+
+    override fun onStop() {
+        if (::radios.isInitialized) radios.stopBle()
+        super.onStop()
     }
 
     override fun onDestroy() {

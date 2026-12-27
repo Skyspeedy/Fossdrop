@@ -2,7 +2,7 @@
 
 Private sharing between paired Android, Windows and Linux devices. Apache-2.0.
 
-## Phase 3 · 0.3.0 test builds
+## Phase 4 · 0.4.0 test builds
 
 Choose a file, image or text, choose a paired device, and send on your LAN. No account,
 relay, Internet connection or Google Play Services are needed to share. Pairing
@@ -69,6 +69,31 @@ CI keeps artifacts for 14 days. Building does not publish a GitHub Release.
 * On Android try **Share → FossDrop** from another app with one image or plain
   text. Check the selection before choosing a recipient. Try declining first,
   then accepting, saving a copy and clearing. No automatic opening or copying.
+
+### Nearby radios · Android only · Experimental · OFF by default
+
+**UNVERIFIED on physical devices:** permissions, BLE scan/advertising, Wi-Fi
+Direct group negotiation, addressing, range, interoperability and transfers
+over a real direct link. Windows/Linux use LAN discovery and manual IP; they
+do not manage Bluetooth or Wi-Fi Direct radios in this build.
+
+1. **BLE:** pair two Android phones first and join the same network. On both,
+   expand **Nearby radios** and tap **Discover via BLE** for the correct private
+   address. Grant Nearby devices (older Android: Location). This advertises a
+   short public key ID and local IP/port for two minutes or until leaving the
+   foreground. When mDNS is unavailable, look for **BLE · LAN**. Send a file
+   normally; Bluetooth only finds a route, and still requires IP connectivity.
+2. **Wi-Fi Direct:** enable Wi-Fi and system Location if required. With both
+   phones open, tap **Find Wi-Fi Direct devices** on both. Select the other
+   phone on one side and approve Android's connection prompt on the other.
+   Check the displayed local group addresses. If mDNS doesn't work on the
+   group, use **Connect by IP address** with the other phone's group IP and
+   port to pair or send. You can also start BLE on the group addresses.
+   Confirm pairing on both devices as usual. Test a decline, a transfer in
+   each direction, cancellation and resume, then **Stop Wi-Fi Direct**.
+3. Try denying permissions, disabling either radio, and returning to LAN
+   sharing. Neither experiment starts automatically. Radio support and Android
+   routing vary. Check system Wi-Fi settings if a group remains after stopping.
 
 ### Test background receiving
 
