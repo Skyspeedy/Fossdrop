@@ -31,7 +31,11 @@ def notifications(expected):
 
 
 def check(stage):
-    if stage == 'home':
+    if stage == 'share':
+        adb('shell', 'am', 'start', '-W', '--activity-single-top', '-n',
+            PACKAGE + '/.MainActivity', '-a', 'android.intent.action.SEND',
+            '-t', 'text/plain', '--es', 'android.intent.extra.TEXT', 'android-shared-text')
+    elif stage == 'home':
         notifications({1})
         adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
     elif stage == 'offer':
@@ -52,7 +56,7 @@ def run():
                                    '--dart-define=FOSSDROP_ADB_TEST=true',
                                    'integration_test/sharing_test.dart']) as test:
                 try:
-                    for stage in ('home', 'offer', 'received', 'disabled'):
+                    for stage in ('share', 'home', 'offer', 'received', 'disabled'):
                         while True:
                             try:
                                 connection, _ = server.accept()

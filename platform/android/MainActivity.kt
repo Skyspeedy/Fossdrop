@@ -52,7 +52,7 @@ class MainActivity : FlutterActivity() {
             try {
                 when (call.method) {
                     "pick" -> launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                        type = "*/*"
+                        type = if (call.argument<Boolean>("images") == true) "image/*" else "*/*"
                         addCategory(Intent.CATEGORY_OPENABLE)
                         putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                     }, PICK)
@@ -107,9 +107,15 @@ class MainActivity : FlutterActivity() {
     @Suppress("DEPRECATION")
     private fun handleShare(intent: Intent) {
         if (intent.action != Intent.ACTION_SEND) return
-        val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: return
+        val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
         intent.removeExtra(Intent.EXTRA_STREAM)
-        import(uri, null)
+        intent.removeExtra(Intent.EXTRA_TEXT)
+        if (uri != null) import(uri, null)
+        else if (text != null) {
+            val value = mapOf("text" to text)
+            if (ready) channel.invokeMethod("share", value) else pending = value
+        }
     }
 
     // Content URIs need not be seekable and their grant may be temporary.

@@ -2,9 +2,9 @@
 
 Private sharing between paired Android, Windows and Linux devices. Apache-2.0.
 
-## Phase 2 · 0.2.0 test builds
+## Phase 3 · 0.3.0 test builds
 
-Choose a file, choose a paired device, and send directly on your LAN. No account,
+Choose a file, image or text, choose a paired device, and send on your LAN. No account,
 relay, Internet connection or Google Play Services are needed to share. Pairing
 uses EC-JPAKE and confirmation on both devices; transfers use pinned mutual TLS
 and SHA-256. See [architecture and trust boundaries](docs/architecture.md).
@@ -17,10 +17,11 @@ has not yet been tested on a physical PC.
 Android background receiving (Home, Recents and lock screen), notification
 actions, activity reattachment and Android system sharing. Windows and Linux
 builds, tray behavior, notifications and cross-platform transfers also need
-physical testing. Background receiving is experimental and off by default.
+physical testing, as do the text and image pickers, preview and clipboard.
+Background receiving is experimental and off by default.
 
 1. Sign in to GitHub and open [Build apps](https://github.com/Skyspeedy/Fossdrop/actions/workflows/build.yml).
-2. Open a successful Phase 2 run. Under **Artifacts**, download `android-<number>`,
+2. Open the latest successful run. Under **Artifacts**, download `android-<number>`,
    `windows-<number>` or `linux-<number>` and extract the ZIP.
 3. **Android:** install `app-debug.apk` from the extracted folder. Allow the
    installer if prompted. CI uses a fresh debug key. Later builds may require
@@ -48,13 +49,26 @@ CI keeps artifacts for 14 days. Building does not publish a GitHub Release.
    `address:port` shown on A and use its code. The port can change on restart.
    For a paired device use **Connect by IP address** from home. Refresh clears
    manual routes. Check the comparison values match before both select **Confirm**.
-4. Choose **Send** on B, select a file and tap A. With **Ask first**, A sees
+4. Choose **Send → File** on B, select a file and tap A. With **Ask first**, A sees
    sender, name and size. Test **Decline**, then resend and **Accept**. Check
    **Checksum verified** and **Recently received**. Use **Save a copy** before
    **Clear**, which deletes app-private received files. Nothing opens automatically.
 5. Try a larger file. Cancel during progress, choose **Resume** on the sender,
    then pick the same peer. The receiver rechecks permission and the partial
    file. After a restart choose the same unchanged file again to resume.
+
+### Test text and images
+
+* **Send → Text**: type or paste up to 64 KiB of UTF-8, then **Choose device**.
+  On the other device accept `Shared text.txt`. In **Recently received**, tap
+  the item to read it and **Copy text** to copy it. Links stay plain text.
+* **Send → Image**: pick an image and choose a paired device. The original
+  bytes, including any photo metadata, are sent. Tap the eye on the selection
+  or the received row for a local preview (JPEG/PNG up to 16 MiB and 16 MP).
+  Other formats and larger images can still be transferred and saved.
+* On Android try **Share → FossDrop** from another app with one image or plain
+  text. Check the selection before choosing a recipient. Try declining first,
+  then accepting, saving a copy and clearing. No automatic opening or copying.
 
 ### Test background receiving
 

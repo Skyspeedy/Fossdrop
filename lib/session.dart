@@ -64,6 +64,7 @@ class Session extends ChangeNotifier {
   String? message;
   String? code;
   Source? sharing;
+  late final Directory _drafts;
   bool pairing = false;
   bool _disposed = false;
   final _elapsed = Stopwatch();
@@ -116,6 +117,10 @@ class Session extends ChangeNotifier {
     try {
       final info = engine.call(['info']);
       final model = Session(engine, name, info[0], int.parse(info[1]));
+      model._drafts = Directory(p.join(root, 'Drafts'));
+      if (await model._drafts.exists()) {
+        await model._drafts.delete(recursive: true);
+      }
       if (identity == null) {
         await _store.write(
           key: _identityKey,
@@ -158,10 +163,7 @@ class Session extends ChangeNotifier {
       if (Platform.isAndroid) {
         platform.setMethodCallHandler((call) async {
           if (call.method == 'share') {
-            model.sharing = Source.android(
-              call.arguments as Map<Object?, Object?>,
-            );
-            model._change();
+            await model._shared(call.arguments as Map<Object?, Object?>);
           } else if (call.method == 'error') {
             model.notice('Could not read the shared file.');
           }
@@ -169,7 +171,7 @@ class Session extends ChangeNotifier {
         final pending = await platform.invokeMapMethod<Object?, Object?>(
           'ready',
         );
-        if (pending != null) model.sharing = Source.android(pending);
+        if (pending != null) await model._shared(pending);
       }
       await model.background.start();
       model._timer = Timer.periodic(
@@ -296,6 +298,7 @@ class Session extends ChangeNotifier {
               '${e[2]} · Checksum verified',
             );
           } else {
+            unawaited(transfer?.source?.discardDraft());
             message = '${transfer?.name ?? 'File'} sent · Checksum verified';
           }
         case 'failed':
@@ -400,12 +403,42 @@ class Session extends ChangeNotifier {
 
   void cancel(String job) => _engine.call(['cancel', job]);
 
-  void dismiss(String job) {
-    transfers.remove(job);
+  void dismiss(String job, {bool resume = false}) {
+    final source = transfers.remove(job)?.source;
+    if (resume) {
+      select(source);
+      return;
+    }
+    unawaited(source?.discardDraft());
     _change();
   }
 
+  Future<void> _shared(Map<Object?, Object?> data) async {
+    final text = data['text'];
+    if (text is String) {
+      await selectText(text);
+    } else {
+      select(Source.android(data));
+    }
+  }
+
+  Future<void> selectText(String value) async {
+    try {
+      final draft = await Source.text(_drafts, value);
+      if (_disposed) {
+        await draft.discardDraft();
+      } else {
+        select(draft);
+      }
+    } on FormatException catch (error) {
+      notice(error.message);
+    } on FileSystemException {
+      notice('Could not prepare text. Check free space.');
+    }
+  }
+
   void select(Source? source) {
+    if (sharing != source) unawaited(sharing?.discardDraft());
     sharing = source;
     _change();
   }
@@ -489,6 +522,10 @@ class Session extends ChangeNotifier {
     if (Platform.isAndroid) platform.setMethodCallHandler(null);
     discovery.close();
     _engine.close();
+    unawaited(sharing?.discardDraft());
+    for (final row in transfers.values) {
+      unawaited(row.source?.discardDraft());
+    }
     super.dispose();
   }
 }

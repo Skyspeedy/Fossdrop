@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -9,24 +10,103 @@ import 'package:path/path.dart' as p;
 import 'package:zxing2/qrcode.dart';
 
 const platform = MethodChannel('org.fossdrop/files');
+const maxTextBytes = 64 * 1024;
+const _images = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'avif'];
+
+enum ContentKind { file, text, image }
+
+ContentKind kindOf(String name) {
+  final suffix = p.extension(name).toLowerCase();
+  if (suffix == '.txt') return ContentKind.text;
+  if (_images.any((ext) => suffix == '.$ext')) return ContentKind.image;
+  return ContentKind.file;
+}
+
+String? textError(String? value) {
+  if (value == null || value.trim().isEmpty) return 'Enter text first.';
+  if (utf8.encode(value).length > maxTextBytes) return 'Use up to 64 KiB of UTF-8 text.';
+  return null;
+}
 
 class Source {
-  const Source(this.path, this.name);
+  const Source(this.path, this.name) : _draft = false;
+  const Source._text(this.path) : name = 'Shared text.txt', _draft = true;
   final String path, name;
+  final bool _draft;
+  ContentKind get kind => kindOf(name);
+
+  static Future<Source> text(Directory drafts, String value) async {
+    final error = textError(value);
+    if (error != null) throw FormatException(error);
+    await drafts.create(recursive: true);
+    final folder = await drafts.createTemp('text-');
+    try {
+      final file = File(p.join(folder.path, 'draft'));
+      await file.writeAsBytes(utf8.encode(value));
+      return Source._text(file.path);
+    } catch (_) {
+      await folder.delete(recursive: true);
+      rethrow;
+    }
+  }
+
+  Future<void> discardDraft() async {
+    if (!_draft) return;
+    try {
+      await File(path).parent.delete(recursive: true);
+    } on FileSystemException {
+      // Retried when the next session starts.
+    }
+  }
+
+  Future<String> readText() async {
+    final input = await File(path).open();
+    try {
+      final data = await input.read(maxTextBytes + 1);
+      if (data.length > maxTextBytes) throw const FormatException('Text too large');
+      return utf8.decode(data);
+    } finally {
+      await input.close();
+    }
+  }
 
   factory Source.local(String path) => Source(path, p.basename(path));
   factory Source.android(Map<Object?, Object?> map) =>
       Source(map['path'] as String, map['name'] as String);
 }
 
-Future<Source?> chooseFile() async {
+Future<Source?> chooseFile({bool images = false}) async {
   if (Platform.isAndroid) {
-    final source = await platform.invokeMapMethod<Object?, Object?>('pick');
+    final source = await platform.invokeMapMethod<Object?, Object?>(
+      'pick', {'images': images},
+    );
     return source == null ? null : Source.android(source);
   }
-  final file = await openFile();
+  final file = await openFile(acceptedTypeGroups: [
+    if (images) const XTypeGroup(label: 'Images', extensions: _images),
+  ]);
   return file == null ? null : Source(file.path, file.name);
 }
+
+// Only decode after an explicit preview request. Never alter the transfer bytes.
+Future<Uint8List> previewImage(String path) => Isolate.run(() {
+  final file = File(path);
+  if (file.lengthSync() > 16 * 1024 * 1024) throw const FormatException();
+  final data = file.readAsBytesSync();
+  final decoder = image.findDecoderForData(data);
+  if (decoder == null || (decoder is! image.PngDecoder && decoder is! image.JpegDecoder)) {
+    throw const FormatException();
+  }
+  final info = decoder.startDecode(data);
+  if (info == null || info.width * info.height > 16000000 ||
+      info.width > 16384 || info.height > 16384) throw const FormatException();
+  final frame = image.bakeOrientation(decoder.decodeFrame(0)!);
+  final thumb = frame.width > 1024 || frame.height > 1024
+      ? image.copyResize(frame, width: frame.width >= frame.height ? 1024 : null,
+          height: frame.height > frame.width ? 1024 : null)
+      : frame;
+  return image.encodePng(thumb);
+});
 
 Future<bool> exportFile(Source file) async {
   if (Platform.isAndroid) {

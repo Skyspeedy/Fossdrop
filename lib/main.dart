@@ -20,6 +20,11 @@ const ink = Color(0xff172f34);
 const muted = Color(0xff52686b);
 const mint = Color(0xffdef5eb);
 const paper = Color(0xfff5f8f7);
+const contentIcons = {
+  ContentKind.file: Icons.insert_drive_file_outlined,
+  ContentKind.text: Icons.notes,
+  ContentKind.image: Icons.image_outlined,
+};
 const heading = TextStyle(
   fontSize: 20,
   fontWeight: FontWeight.w700,
@@ -126,13 +131,97 @@ class _HomeState extends State<Home> {
   Future<void> pick() async {
     setState(() => picking = true);
     try {
-      final source = await chooseFile();
+      final kind = await showDialog<ContentKind>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: const Text('What would you like to send?'),
+          children: [
+            for (final entry in const {
+              ContentKind.file: 'File',
+              ContentKind.image: 'Image',
+              ContentKind.text: 'Text',
+            }.entries)
+              ListTile(
+                leading: Icon(contentIcons[entry.key], color: teal),
+                title: Text(entry.value),
+                onTap: () => Navigator.pop(context, entry.key),
+              ),
+          ],
+        ),
+      );
+      if (!mounted || kind == null) return;
+      if (kind == ContentKind.text) {
+        final form = GlobalKey<FormState>();
+        var value = '';
+        final text = await showDialog<String>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Send text'),
+            scrollable: true,
+            content: Form(
+              key: form,
+              child: TextFormField(
+                autofocus: true,
+                minLines: 3,
+                maxLines: 8,
+                decoration: const InputDecoration(hintText: 'Type or paste text'),
+                onChanged: (input) => value = input,
+                validator: textError,
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+              FilledButton(
+                onPressed: () {
+                  if (form.currentState!.validate()) Navigator.pop(context, value);
+                },
+                child: const Text('Choose device'),
+              ),
+            ],
+          ),
+        );
+        if (mounted && text != null) await model.selectText(text);
+        return;
+      }
+      final source = await chooseFile(images: kind == ContentKind.image);
       if (mounted && source != null) model.select(source);
     } catch (_) {
       if (mounted)
         model.notice('Could not read the file. Check access and free space.');
     } finally {
       if (mounted) setState(() => picking = false);
+    }
+  }
+
+  Future<void> preview(Source source) async {
+    try {
+      final text = source.kind == ContentKind.text ? await source.readText() : null;
+      final image = text == null ? await previewImage(source.path) : null;
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(source.name),
+          scrollable: true,
+          content: text != null
+              ? SelectableText(text)
+              : Image.memory(image!, fit: BoxFit.contain),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+            if (text != null)
+              FilledButton(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: text));
+                  if (context.mounted) Navigator.pop(context);
+                  if (mounted) model.notice('Text copied');
+                },
+                child: const Text('Copy text'),
+              ),
+          ],
+        ),
+      );
+    } catch (_) {
+      if (mounted) model.notice('Preview supports small UTF-8 text, JPEG and PNG files.');
     }
   }
 
@@ -296,7 +385,7 @@ class _HomeState extends State<Home> {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.insert_drive_file_outlined, color: teal),
+                  Icon(contentIcons[source.kind], color: teal),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -305,6 +394,12 @@ class _HomeState extends State<Home> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  if (source.kind != ContentKind.file)
+                    IconButton(
+                      tooltip: 'Preview selection',
+                      onPressed: () => preview(source),
+                      icon: const Icon(Icons.visibility_outlined),
+                    ),
                   IconButton(
                     tooltip: 'Remove selection',
                     onPressed: () => model.select(null),
@@ -408,20 +503,22 @@ class _HomeState extends State<Home> {
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 14),
             child: Text(
-              'Files you receive will appear here.',
+              'Files, images and text you receive will appear here.',
               style: TextStyle(color: muted),
             ),
           ),
         for (final item in model.inbox)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.description_outlined, color: teal),
+            leading: Icon(contentIcons[item.source.kind], color: teal),
+            onTap: item.source.kind == ContentKind.file ? null : () => preview(item.source),
             title: Text(
               item.source.name,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
-            subtitle: Text(fileSize(item.size)),
+            subtitle: Text(item.source.kind == ContentKind.file
+                ? fileSize(item.size) : '${fileSize(item.size)} · Preview'),
             trailing: IconButton(
               tooltip: 'Save a copy',
               icon: const Icon(Icons.save_alt),
@@ -459,10 +556,7 @@ class _HomeState extends State<Home> {
             else ...[
               if (row.sending)
                 TextButton(
-                  onPressed: () {
-                    model.dismiss(row.job);
-                    model.select(row.source);
-                  },
+                  onPressed: () => model.dismiss(row.job, resume: true),
                   child: const Text('Resume'),
                 ),
               IconButton(
@@ -726,7 +820,11 @@ class RequestPopup extends StatelessWidget {
       size: 36,
       color: teal,
     ),
-    title: Text(request.pairing ? 'Pair with $sender?' : 'File from $sender'),
+    title: Text(request.pairing ? 'Pair with $sender?' : switch (kindOf(request.label)) {
+      ContentKind.text => 'Text from $sender',
+      ContentKind.image => 'Image from $sender',
+      ContentKind.file => 'File from $sender',
+    }),
     content: Column(
       mainAxisSize: MainAxisSize.min,
       children: [

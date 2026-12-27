@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as image;
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -170,7 +171,45 @@ void main() {
       }
     }
 
+    const note = '  Café 🍵\nhttps://example.org/  ';
+    await tester.ensureVisible(find.text('Send'));
+    await tester.tap(find.text('Send'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Text'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), note);
+    await tester.tap(find.text('Choose device'));
+    await until(() => session.sharing != null, 'stage text');
+    await tester.pumpAndSettle();
+    final draft = session.sharing!;
+    expect(session.transfers, isEmpty);
+    await tester.ensureVisible(send);
+    await tester.tap(send);
+    final textOffer = await event('offer');
+    expect(textOffer[3], 'Shared text.txt');
+    peer.call(['reply', textOffer[1], 'yes']);
+    final textPath = (await event('received'))[3];
+    expect(await File(textPath).readAsBytes(), orderedEquals(utf8.encode(note)));
+    await until(() => session.transfers.isEmpty && !File(draft.path).existsSync(), 'finish text');
+
+    final png = image.encodePng(image.Image(width: 3, height: 2));
+    final photo = await File(p.join(temp.path, 'photo.png')).writeAsBytes(png);
+    peer.call(['send', identity, '127.0.0.1', '${session.discovery.port}', photo.path, 'photo.png']);
+    await event('sent');
+    await until(() => session.inbox.isNotEmpty, 'automatic image');
+    final item = session.inbox.single.source;
+    expect(item.kind, ContentKind.image);
+    expect(await File(item.path).readAsBytes(), orderedEquals(png));
+    expect(find.byType(AlertDialog), findsNothing);
+    await session.clearRecent();
+    expect(await File(item.path).exists(), isFalse);
+
     if (emulator) {
+      await android('share');
+      await until(() => session.sharing != null, 'Android shared text');
+      expect(await session.sharing!.readText(), 'android-shared-text');
+      expect(session.transfers, isEmpty);
+      session.select(null);
       offscreen = true;
       await android('home');
       await until(

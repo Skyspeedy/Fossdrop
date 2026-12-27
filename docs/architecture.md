@@ -83,3 +83,13 @@ switch enabled, closing retains the event loop, Dart isolate and listener.
 Tray Open restores the window; Quit exits. Desktop notifications bring the
 user back to the app for decisions. An ordinary open desktop window can still
 receive while unfocused, regardless of the close-to-tray setting.
+
+## Phase 3 content
+
+The wire format stays file-based. Text is staged as UTF-8 in a random private
+draft directory, retained for retry and removed on success, dismissal or next
+startup. The offer and notifications contain a fixed filename, never the note.
+Android prioritizes an attached stream over caption text. Images use the
+original file stream. Suffixes are UI hints only. Preview is explicitly invoked
+and restricted by decoder, dimensions and byte count. No preview is needed to
+receive, verify, save or clear an item.
