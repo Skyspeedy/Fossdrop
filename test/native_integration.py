@@ -115,8 +115,9 @@ class Integration(unittest.TestCase):
         code, host, guest = self.compare()
         self.a.call('reply', host, 'yes')
         self.b.call('reply', guest, 'yes')
-        self.a.wait('paired', host)
-        self.b.wait('paired', guest)
+        optical = self.a.wait('paired', host)[4]
+        self.assertRegex(optical, r'^[0-9a-f]{64}$')
+        self.assertEqual(optical, self.b.wait('paired', guest)[4])
         return code
 
     def client(self, sender, receiver):

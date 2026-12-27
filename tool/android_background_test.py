@@ -1,12 +1,18 @@
 """Drive a fresh AOSP CI emulator during the Flutter integration test."""
 import os
+import re
 import socket
 import subprocess
 import time
+import xml.etree.ElementTree as ET
 
 
 PACKAGE = 'org.fossdrop.fossdrop'
 PORT = 'tcp:48131'
+FIXTURE = 'FossDropFixture'
+FILENAME = 'selection.txt'
+DOCUMENTS = f'/sdcard/Documents/{FIXTURE}'
+FONT = 'font_weight_adjustment'
 
 
 def adb(*args):
@@ -30,11 +36,68 @@ def notifications(expected):
         time.sleep(0.25)
 
 
+def tap_document(*labels):
+    deadline = time.monotonic() + 10
+    while True:
+        adb('shell', 'uiautomator', 'dump', '/sdcard/fossdrop-ui.xml')
+        tree = ET.fromstring(adb('shell', 'cat', '/sdcard/fossdrop-ui.xml'))
+        for node in tree.iter('node'):
+            if not node.get('package', '').endswith('.documentsui') or node.get('enabled') != 'true':
+                continue
+            names = (node.get('text', '').casefold(), node.get('content-desc', '').casefold())
+            if any(label.casefold() in names for label in labels):
+                x1, y1, x2, y2 = map(int, re.findall(r'\d+', node.get('bounds', '')))
+                if x1 < x2 and y1 < y2:
+                    adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
+                    return
+        if time.monotonic() > deadline:
+            seen = [node.get('text') or node.get('content-desc') for node in tree.iter('node')]
+            raise AssertionError(f'Cannot find {labels} in DocumentsUI: {[label for label in seen if label]}')
+        time.sleep(0.25)
+
+
+def open_fixture():
+    tap_document('Show roots')
+    device = adb('shell', 'settings', 'get', 'global', 'device_name')
+    tap_document(device, 'Internal storage')
+    tap_document('Documents')
+    tap_document(FIXTURE)
+
+
+def pick_after_recreation():
+    open_fixture()
+    original = adb('shell', 'pidof', PACKAGE)
+    adb('logcat', '-b', 'events', '-c')
+    current_font = adb('shell', 'settings', 'get', 'secure', FONT)
+    adb('shell', 'settings', 'put', 'secure', FONT, '200' if current_font == '100' else '100')
+    # Flutter's manifest doesn't handle font-weight changes. Android may defer
+    # the stopped Activity's relaunch until returning from DocumentsUI.
+    tap_document(FILENAME)
+    deadline = time.monotonic() + 10
+    while True:
+        events = adb('logcat', '-b', 'events', '-d', '-v', 'brief',
+                     'wm_on_destroy_called:I', 'wm_on_create_called:I', '*:S')
+        calls = [line for line in events.splitlines() if PACKAGE + '.MainActivity' in line]
+        if len(calls) >= 2 and 'wm_on_destroy_called' in calls[0] and 'wm_on_create_called' in calls[-1]:
+            assert adb('shell', 'pidof', PACKAGE) == original, 'Picker recovery restarted the process'
+            print('Android picker activity destroyed and recreated in the retained process', flush=True)
+            return
+        if time.monotonic() > deadline:
+            raise AssertionError(f'Expected FossDrop activity recreation, got {calls}')
+        time.sleep(0.25)
+
+
 def check(stage):
     if stage == 'share':
         adb('shell', 'am', 'start', '-W', '--activity-single-top', '-n',
             PACKAGE + '/.MainActivity', '-a', 'android.intent.action.SEND',
             '-t', 'text/plain', '--es', 'android.intent.extra.TEXT', 'android-shared-text')
+    elif stage == 'pick':
+        pick_after_recreation()
+    elif stage == 'folder':
+        open_fixture()
+        tap_document('Use this folder')
+        tap_document('Allow')
     elif stage == 'home':
         notifications({1})
         adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
@@ -51,12 +114,15 @@ def run():
     with socket.create_server(('127.0.0.1', 48131)) as server:
         server.settimeout(2)
         adb('reverse', PORT, PORT)
+        original_font = adb('shell', 'settings', 'get', 'secure', FONT)
         try:
+            adb('shell', 'mkdir', '-p', DOCUMENTS)
+            adb('shell', f"printf 'FossDrop picker fixture\\n' > {DOCUMENTS}/{FILENAME}")
             with subprocess.Popen(['flutter', 'test', '--no-pub', '-d', os.environ['ANDROID_SERIAL'],
                                    '--dart-define=FOSSDROP_ADB_TEST=true',
                                    'integration_test/sharing_test.dart']) as test:
                 try:
-                    for stage in ('share', 'home', 'offer', 'received', 'disabled'):
+                    for stage in ('share', 'pick', 'folder', 'home', 'offer', 'received', 'disabled'):
                         while True:
                             try:
                                 connection, _ = server.accept()
@@ -78,6 +144,10 @@ def run():
                         test.terminate()
         finally:
             adb('reverse', '--remove', PORT)
+            if original_font == 'null':
+                adb('shell', 'settings', 'delete', 'secure', FONT)
+            else:
+                adb('shell', 'settings', 'put', 'secure', FONT, original_font)
 
 
 if __name__ == '__main__':

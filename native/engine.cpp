@@ -211,6 +211,10 @@ class Engine {
 
 Fields Engine::call(const Fields& c) {
   if (c[0] == "info") return {identity.id, to_string(port), identity.secret};
+  if (c[0] == "checkName") {
+    require(c.size() == 2 && validName(c[1]), "Unsupported file name");
+    return {};
+  }
   if (c[0] == "listen") {
     listening = c.at(1) == "on";
     return {};
@@ -375,12 +379,13 @@ void Engine::pair(Job& job, Channel& ch, const std::string& remoteName, Time unt
   auto decision = ch.read(std::chrono::duration_cast<std::chrono::seconds>(until - Clock::now()) + 1s);
   require(decision == Fields{"yes"} && Clock::now() < until, "Pairing declined or expired");
   // The device issuing the invitation owns the absolute two-minute deadline.
+  auto optical = ch.opticalKey();
   if (host) ch.send({"paired"});
   else require(ch.read(5s) == Fields{"paired"}, "Pairing expired");
   Lock lock(mutex);
   guard(job)();
   contacts[ch.peer] = false;
-  events.push_back({"paired", job.id, ch.peer, remoteName});
+  events.push_back({"paired", job.id, ch.peer, remoteName, std::move(optical)});
 }
 
 void Engine::send(Job& job, Channel& ch, const fs::path& path, const std::string& file,

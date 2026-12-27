@@ -78,6 +78,7 @@ class Channel {
   Channel(Socket socket, const Identity& identity, bool client, Check check);
   std::string peer;
   std::string comparison() const;
+  std::string opticalKey() const;
   void authenticateCode(bool host, const std::string& code, Time deadline);
   void send(const Fields& fields);
   Fields read(std::chrono::seconds wait = 30s);

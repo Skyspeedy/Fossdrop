@@ -1,6 +1,6 @@
 name: fossdrop
 description: Private, direct device sharing.
-version: 0.5.0+6
+version: 0.5.1+7
 publish_to: none
 environment:
   sdk: ^3.13.0
@@ -18,6 +18,10 @@ dependencies:
   path: ^1.9.1
   path_provider: ^2.1.5
   qr_flutter: ^4.1.0
+  qr: ^3.0.2
+  camera: ^0.12.2
+  crypto: ^3.0.6
+  cryptography: ^2.9.0
   zxing2: ^0.2.4
 dev_dependencies:
   flutter_test:

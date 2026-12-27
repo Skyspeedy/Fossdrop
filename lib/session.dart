@@ -13,13 +13,18 @@ import 'background.dart';
 import 'discovery.dart';
 import 'engine.dart';
 import 'files.dart';
+import 'optical.dart';
 import 'radios.dart';
 
 class Peer {
-  const Peer(this.pin, this.name, {this.auto = false});
+  const Peer(this.pin, this.name, {this.auto = false, this.opticalKey});
   final String pin, name;
   final bool auto;
-  Map<String, Object> toJson() => {'pin': pin, 'name': name, 'auto': auto};
+  final String? opticalKey;
+  Map<String, Object> toJson() => {
+    'pin': pin, 'name': name, 'auto': auto,
+    if (opticalKey != null) 'optical': opticalKey!,
+  };
 }
 
 class Request {
@@ -66,6 +71,8 @@ class Session extends ChangeNotifier {
   String? code;
   Source? sharing;
   late final Directory _drafts;
+  bool opticalEnabled = false;
+  bool _savingOptical = false;
   bool pairing = false;
   bool _disposed = false;
   final _elapsed = Stopwatch();
@@ -138,6 +145,7 @@ class Session extends ChangeNotifier {
                 entry['pin'],
                 entry['name'],
                 auto: entry['auto'] == true,
+                opticalKey: entry['optical'] as String?,
               );
               model._engine.call([
                 'trust',
@@ -240,7 +248,7 @@ class Session extends ChangeNotifier {
           pairingJobs[job] = 'Compare both screens';
           requests[job] = Request(job, e[2], e[3], e[4], true);
         case 'paired':
-          peers[e[2]] = Peer(e[2], e[3]);
+          peers[e[2]] = Peer(e[2], e[3], opticalKey: e[4]);
           final route = _joining.remove(job);
           if (route != null &&
               (route.pin == 'manual' || discovery.nearby[e[2]] == null)) {
@@ -457,6 +465,87 @@ class Session extends ChangeNotifier {
     _change();
   }
 
+  void checkName(String name) {
+    try {
+      _engine.call(['checkName', name]);
+    } on StateError {
+      throw const FormatException('Unsupported file name.');
+    }
+  }
+
+  bool canUseOptical(Peer peer) => opticalEnabled && !_disposed &&
+      peer.opticalKey != null && peers[peer.pin]?.opticalKey == peer.opticalKey;
+
+  void enableOptical(bool value) {
+    opticalEnabled = value;
+    _change();
+  }
+
+  Directory get _opticalHistory => Directory(p.join(_drafts.parent.path, 'OpticalHistory'));
+
+  File _opticalReceipt(Peer sender, OpticalFile file) =>
+      File(p.join(_opticalHistory.path, '${sender.pin}-${file.id}'));
+
+  Future<void> checkOptical(Peer sender, OpticalFile file) async {
+    if (!canUseOptical(sender)) throw StateError('Sender is no longer available.');
+    if (!file.verifiedFor(sender.pin, pin, sender.opticalKey)) {
+      throw const FormatException('File does not match this sender and recipient.');
+    }
+    checkName(file.name);
+    if (DateTime.now().isAfter(file.expires)) {
+      throw const FormatException('Optical transfer expired. Ask the sender to start again.');
+    }
+    if (await _opticalReceipt(sender, file).exists()) {
+      throw const FormatException('This optical transfer was already received.');
+    }
+  }
+
+  Future<bool> receiveOptical(
+    Peer sender,
+    OpticalFile file, {
+    required Future<bool> Function() confirm,
+  }) async {
+    await checkOptical(sender, file);
+    if (peers[sender.pin]?.auto != true && !await confirm()) return false;
+    if (_savingOptical) throw StateError('Already saving an optical file.');
+    _savingOptical = true;
+    final receipt = _opticalReceipt(sender, file);
+    Directory? stage;
+    var reserved = false;
+    try {
+      await checkOptical(sender, file);
+      await _opticalHistory.create(recursive: true);
+      final cutoff = DateTime.now().subtract(opticalLifetime + const Duration(minutes: 2));
+      await for (final entry in _opticalHistory.list(followLinks: false)) {
+        if (entry is File && (await entry.lastModified()).isBefore(cutoff)) {
+          await entry.delete();
+        }
+      }
+      await _drafts.create(recursive: true);
+      stage = await _drafts.createTemp('qr-');
+      await File(p.join(stage.path, file.name)).writeAsBytes(file.bytes, flush: true);
+      await checkOptical(sender, file);
+      // Reserve the nonce before publishing the file, including across restarts.
+      await receipt.create(exclusive: true);
+      reserved = true;
+      if (!canUseOptical(sender)) throw StateError('Sender is no longer available.');
+      final dest = p.join(_drafts.parent.path, 'Inbox', p.basename(stage.path));
+      await stage.rename(dest);
+      stage = null;
+      reserved = false;
+      inbox.insert(0, Received(Source.local(p.join(dest, file.name)), file.bytes.length, DateTime.now()));
+      notice('Received ${file.name} · Checksum verified');
+      return true;
+    } finally {
+      try {
+        if (reserved) await receipt.delete();
+        if (stage != null) await stage.delete(recursive: true);
+      } finally {
+        _savingOptical = false;
+      }
+    }
+  }
+
   Future<void> clearRecent() async {
     for (final item in inbox.toList()) {
       final file = File(item.source.path);
@@ -472,9 +561,10 @@ class Session extends ChangeNotifier {
   }
 
   void policy(Peer peer, bool automatic) {
-    if (!peers.containsKey(peer.pin)) return;
+    final current = peers[peer.pin];
+    if (current == null) return;
     _engine.call(['policy', peer.pin, automatic ? 'auto' : 'ask']);
-    peers[peer.pin] = Peer(peer.pin, peer.name, auto: automatic);
+    peers[peer.pin] = Peer(current.pin, current.name, auto: automatic, opticalKey: current.opticalKey);
     _persist();
     _change();
   }

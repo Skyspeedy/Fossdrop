@@ -5,7 +5,9 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'file_browser.dart';
 import 'files.dart';
+import 'optical_view.dart';
 import 'pairing.dart';
 import 'radios.dart';
 import 'session.dart';
@@ -184,7 +186,15 @@ class _HomeState extends State<Home> {
         if (mounted && text != null) await model.selectText(text);
         return;
       }
-      final source = await chooseFile(images: kind == ContentKind.image);
+      final images = kind == ContentKind.image;
+      final source = Platform.isAndroid
+          ? await Navigator.push<Source>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => FileBrowser(model, images: images),
+              ),
+            )
+          : await chooseFile(images: images);
       if (mounted && source != null) model.select(source);
     } catch (_) {
       if (mounted)
@@ -312,6 +322,41 @@ class _HomeState extends State<Home> {
     }
   }
 
+  Future<void> optical({Source? source}) async {
+    final eligible = model.peers.values.where(model.canUseOptical).toList();
+    if (eligible.isEmpty) {
+      model.notice(
+        'Pair both devices on this build to use file QR. For older pairings, remove the device on both sides and pair again.',
+      );
+      return;
+    }
+    final peer = await showDialog<Peer>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(
+          source == null ? 'Choose the paired sender' : 'Choose the paired recipient',
+        ),
+        children: [
+          for (final item in eligible)
+            ListTile(
+              title: Text(item.name),
+              subtitle: Text('Key ${item.pin.substring(0, 12)}'),
+              onTap: () => Navigator.pop(context, item),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || peer == null || !model.canUseOptical(peer)) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => source == null
+            ? OpticalScan(model, peer)
+            : OpticalSend(model, peer, source),
+      ),
+    );
+  }
+
   Widget peerRow(Peer peer, bool online, Source? selected) {
     final manual = model.discovery.manual.containsKey(peer.pin);
     final bluetooth = model.discovery.bluetooth[peer.pin];
@@ -410,6 +455,12 @@ class _HomeState extends State<Home> {
                   ),
                 ],
               ),
+            ),
+          if (source != null && model.opticalEnabled)
+            OutlinedButton.icon(
+              onPressed: () => optical(source: source),
+              icon: const Icon(Icons.qr_code),
+              label: const Text('Send via file QR'),
             ),
           if (nearby.isEmpty)
             Padding(
@@ -735,6 +786,19 @@ class _HomeState extends State<Home> {
                 : model.background.setEnabled,
           ),
           if (model.radios case final radios?) radioOptions(radios),
+          SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+            title: const Text('Optical file transfer · Experimental'),
+            subtitle: const Text('Looping file QR frames, up to 128 KiB.'),
+            value: model.opticalEnabled,
+            onChanged: model.enableOptical,
+          ),
+          if (model.opticalEnabled && Platform.isAndroid)
+            OutlinedButton.icon(
+              onPressed: optical,
+              icon: const Icon(Icons.qr_code_scanner),
+              label: const Text('Scan file QR'),
+            ),
           const SizedBox(height: 12),
           for (final row in model.transfers.values) transfer(row),
           LayoutBuilder(

@@ -311,6 +311,16 @@ std::string Channel::comparison() const {
   return hex(value, sizeof value);
 }
 
+std::string Channel::opticalKey() const {
+  constexpr char label[] = "EXPORTER-FossDrop-optical-v1";
+  unsigned char value[32];
+  require(SSL_export_keying_material(tls_.get(), value, sizeof value, label, sizeof label - 1,
+                                     nullptr, 0, 0) == 1, "Cannot initialize optical sharing");
+  auto result = hex(value, sizeof value);
+  OPENSSL_cleanse(value, sizeof value);
+  return result;
+}
+
 void Channel::retry(int result, Time deadline) {
   int reason = SSL_get_error(tls_.get(), result);
   require(reason == SSL_ERROR_WANT_WRITE || reason == SSL_ERROR_WANT_READ,

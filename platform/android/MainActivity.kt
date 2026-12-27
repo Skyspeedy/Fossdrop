@@ -7,7 +7,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.provider.OpenableColumns
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import io.flutter.embedding.android.FlutterActivity
@@ -22,8 +21,6 @@ class MainActivity : FlutterActivity() {
     private lateinit var channel: MethodChannel
     private var response: MethodChannel.Result? = null
     private var export: File? = null
-    private var ready = false
-    private var pending: Map<String, String>? = null
     private lateinit var radios: NearbyRadios
 
     // Let Flutter create the first engine (including test entry points). The
@@ -35,29 +32,44 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
-        ready = ReceiverHost.engine === engine
         ReceiverHost.attach(this, engine)
         radios = NearbyRadios(this, engine.dartExecutor.binaryMessenger)
         channel = MethodChannel(engine.dartExecutor.binaryMessenger, "org.fossdrop/files")
+        FileAccess.attach(this, channel)
         channel.setMethodCallHandler { call, result ->
             if (call.method == "ready") {
-                ready = true
-                result.success(pending)
-                pending = null
+                FileAccess.ready(result)
                 return@setMethodCallHandler
             }
-            if (response != null) {
+            if (call.method in setOf("folders", "folderEntries", "folderPick", "forgetFolder")) {
+                FileAccess.browse(call.method, call.argument("tree"), call.argument("id"), result)
+                return@setMethodCallHandler
+            }
+            if (response != null || FileAccess.pick != null || FileAccess.folder != null) {
                 result.error("busy", "Finish the current selection first", null)
                 return@setMethodCallHandler
             }
             response = result
             try {
                 when (call.method) {
-                    "pick" -> launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                        type = if (call.argument<Boolean>("images") == true) "image/*" else "*/*"
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-                    }, PICK)
+                    "pick" -> {
+                        response = null
+                        FileAccess.pick = result
+                        launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            type = if (call.argument<Boolean>("images") == true) "image/*" else "*/*"
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                        }, PICK)
+                    }
+                    "openFolder" -> {
+                        response = null
+                        FileAccess.folder = result
+                        launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                            putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                        }, FOLDER)
+                    }
                     "save" -> {
                         val file = File(requireNotNull(call.argument<String>("path"))).canonicalFile
                         val inbox = File(filesDir, "FossDropData/Inbox").canonicalFile
@@ -80,6 +92,8 @@ class MainActivity : FlutterActivity() {
                 }
             } catch (_: Exception) {
                 response = null
+                if (FileAccess.pick === result) FileAccess.pick = null
+                if (FileAccess.folder === result) FileAccess.folder = null
                 result.error("activity", "Cannot open the selected action", null)
             }
         }
@@ -116,58 +130,21 @@ class MainActivity : FlutterActivity() {
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
         intent.removeExtra(Intent.EXTRA_STREAM)
         intent.removeExtra(Intent.EXTRA_TEXT)
-        if (uri != null) import(uri, null)
-        else if (text != null) {
-            val value = mapOf("text" to text)
-            if (ready) channel.invokeMethod("share", value) else pending = value
-        }
-    }
-
-    // Content URIs need not be seekable and their grant may be temporary.
-    // Stage in a private, random cache file for checksumming and retries.
-    private fun import(uri: Uri, result: MethodChannel.Result?) {
-        io.execute {
-            var temp: File? = null
-            try {
-                require(uri.scheme == "content")
-                val label = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "Shared file"
-                val dir = File(cacheDir, "outgoing").also { it.mkdirs() }
-                dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86400000L }
-                    ?.forEach { it.delete() }
-                val local = File.createTempFile("send-", ".tmp", dir)
-                temp = local
-                requireNotNull(contentResolver.openInputStream(uri)).use { input ->
-                    local.outputStream().use { output ->
-                        val buffer = ByteArray(256 * 1024)
-                        var blocks = 0
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            if (blocks++ % 16 == 0) require(dir.usableSpace > 72L * 1024 * 1024)
-                            output.write(buffer, 0, count)
-                        }
-                    }
-                }
-                val file = mapOf("name" to label, "path" to local.path)
-                main.post {
-                    if (result != null) result.success(file)
-                    else if (ready) channel.invokeMethod("share", file)
-                    else pending = file
-                }
-            } catch (_: Exception) {
-                temp?.delete()
-                main.post {
-                    if (result != null) result.error("read", "Check file access and free space", null)
-                    else channel.invokeMethod("error", null)
-                }
-            }
-        }
+        if (uri != null) FileAccess.stage(uri, null)
+        else if (text != null) FileAccess.share(mapOf("text" to text))
     }
 
     @Deprecated("Uses the FlutterActivity result bridge")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode !in PICK..SCAN) {
+        if (requestCode == PICK) {
+            FileAccess.picked(data.takeIf { resultCode == Activity.RESULT_OK })
+            return
+        }
+        if (requestCode == FOLDER) {
+            FileAccess.openedFolder(data.takeIf { resultCode == Activity.RESULT_OK })
+            return
+        }
+        if (requestCode != SAVE && requestCode != SCAN) {
             super.onActivityResult(requestCode, resultCode, data)
             return
         }
@@ -182,10 +159,6 @@ class MainActivity : FlutterActivity() {
             return
         }
         val uri = data?.data ?: return reply.success(null)
-        if (requestCode == PICK) {
-            import(uri, reply)
-            return
-        }
         val source = export ?: return reply.success(false)
         export = null
         io.execute {
@@ -215,5 +188,6 @@ class MainActivity : FlutterActivity() {
         private const val PICK = 20241
         private const val SAVE = 20242
         private const val SCAN = 20243
+        private const val FOLDER = 20245
     }
 }

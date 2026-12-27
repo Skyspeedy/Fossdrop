@@ -64,7 +64,8 @@ and lock-screen visibility depend on system settings.
 
 On Android, `ReceiverHost` retains the first activity's Flutter engine in the
 app process. A subsequent activity reattaches without starting another session.
-Picker and camera channels belong to the attached activity; notification
+The attached activity launches native pickers and owns the camera lifecycle;
+document and folder result state lives with the retained engine. Notification
 actions go through a separate engine channel. `ReceiveService` runs as a
 `connectedDevice` foreground service with an ongoing notification. Startup
 requires notifications to be allowed; the service is not sticky. Force-stop,
@@ -110,20 +111,45 @@ local address for manual routing. A group is only a network; device selection,
 pairing, policy and the native transfer protocol are unchanged. No global
 process network binding or persistent radio preference is installed.
 
-## Phase 5 optical file transfer (planned)
+## Phase 5 optical file transfer
 
 The standard QR and eight-digit code are single-use pairing invitations.
 Only the invitation parser consumes those payloads. The existing screenshot
 round-trip test covers this path.
 
-The multicolour experiment targets the file data path. After file and paired
-recipient selection, the sender would display successive chunks as frames.
-The receiver would collect them by camera, ignore duplicates, recover missing
-chunks and verify the reconstructed file before adding it to Recently received.
-The experiment must be opt-in and off by default.
+Optical file transfer is an opt-in, per-session experiment. All three builds
+can display a repeating sequence; Android can scan it. It borrows the RGB layer
+technique from [optical-transfer wire v4](https://github.com/KrisCris/optical-transfer/blob/main/docs/wire-v4.md)
+and uses FossDrop's own framing: one standard QR layer in black-and-white or
+three independent QR layers in red, green and blue, with shared finder and
+timing patterns. Indexed blocks repeat; the receiver ignores duplicates and
+can fill gaps on later passes in either mode. The receiver processes one
+bounded camera image at a time and discards frames while busy.
 
-Screen contents can be recorded by anyone in view. Before sending user files,
-the optical transport must preserve recipient confidentiality, sender
-authentication and consent. The existing IP connection's mutual TLS does not
-protect pixels displayed outside that connection. Use synthetic data for the
-[file transfer benchmark](qr-benchmark.md) until these requirements are met.
+After both devices confirm pairing, a dedicated TLS 1.3 exporter derives the
+optical key. Both store it with the peer in OS credential storage. Existing
+pairings need to be removed on both devices and recreated to obtain the key.
+The display carries a 128 KiB maximum file in a XChaCha20-Poly1305 envelope
+authenticated with both pins in sender/recipient order. Filename, SHA-256 and
+creation time are inside the envelope. Observers can record the encrypted
+frames, including the visible stream identifier and encoded size. The
+envelope's lifetime is five minutes; the scanner also checks for excessive
+clock skew. There is no sender delivery receipt.
+
+The recipient verifies authentication, checksum and the native filename rules
+before applying **Ask first** or the sender's **Auto-accept** setting. It
+reserves a replay marker before publishing into a new private inbox directory
+by rename. Clearing the inbox does not clear replay markers; expired markers
+are pruned on subsequent receipts. See the [camera benchmark](qr-benchmark.md)
+for the real-device verification protocol.
+
+## Phase 5 Android file selection
+
+The lightweight browser lists received files and explicitly granted local
+document trees. It does not generate thumbnails and limits provider listings
+to 1,000 entries at a time. Android decides which folders can be granted. A
+selection from the system picker or document tree is copied off the UI thread
+to cache in 256 KiB chunks. Where a document provider permits it, FossDrop
+holds a read grant during the copy so it can recover on process restart.
+Removing a folder revokes its persisted grant; cache copies are private and
+old copies are pruned on later staging.

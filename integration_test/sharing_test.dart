@@ -14,6 +14,8 @@ import 'package:fossdrop/discovery.dart';
 import 'package:fossdrop/engine.dart';
 import 'package:fossdrop/files.dart';
 import 'package:fossdrop/main.dart';
+import 'package:fossdrop/optical.dart';
+import 'package:fossdrop/optical_view.dart';
 import 'package:fossdrop/session.dart';
 
 void main() {
@@ -97,7 +99,7 @@ void main() {
     expect(session.requests.values.single.detail, confirmation[4]);
     peer.call(['reply', confirmation[1], 'yes']);
     await tester.tap(find.text('Confirm'));
-    await event('paired');
+    final paired = await event('paired');
     await until(() => session.peers.containsKey(route.pin), 'trust');
     expect(session.peers[route.pin]!.auto, isFalse);
 
@@ -119,6 +121,80 @@ void main() {
     await until(() => session.inbox.isNotEmpty, 'receive');
     final receivedPath = session.inbox.single.source.path;
     expect(await File(receivedPath).readAsBytes(), orderedEquals(bytes));
+
+    final opticalKey = paired[4];
+    var sender = session.peers[route.pin]!;
+    expect(sender.opticalKey, opticalKey);
+    expect(session.canUseOptical(sender), isFalse);
+    session.enableOptical(true);
+    expect(session.canUseOptical(sender), isTrue);
+    Future<OpticalFile> scan(File fixture, String name) async {
+      final stream = await OpticalStream.prepare(
+        fixture.path,
+        name,
+        opticalKey,
+        route.pin,
+        identity,
+      );
+      final collector = OpticalCollector();
+      for (var i = 0; i < stream.count; i++) {
+        collector.add(stream.frame(i));
+      }
+      return collector.open(opticalKey, route.pin, identity);
+    }
+
+    final folder = Directory(p.dirname(p.dirname(receivedPath)));
+    final opticalBytes = bytes.take(513).toList();
+    final sample = await File(p.join(temp.path, 'qr-source'))
+        .writeAsBytes(opticalBytes);
+    final optical = await scan(sample, 'sample.bin');
+    Future<bool> decideOptical(String action) async {
+      final pending = session.receiveOptical(
+        sender,
+        optical,
+        confirm: () {
+          final context = tester.element(find.byType(Home));
+          return reviewOptical(context, sender, optical);
+        },
+      );
+      await until(
+        () => find.text('Accept file QR?').evaluate().isNotEmpty,
+        'optical consent',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        await folder.list().length,
+        1,
+        reason: 'Publish only after consent',
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(action),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return pending;
+    }
+
+    expect(await decideOptical('Decline'), isFalse);
+    expect(session.inbox.length, 1);
+    expect(await folder.list().length, 1);
+    expect(await decideOptical('Accept'), isTrue);
+    final opticalPath = session.inbox.first.source.path;
+    expect(session.inbox.length, 2);
+    expect(p.isWithin(folder.path, opticalPath), isTrue);
+    expect(opticalPath, isNot(receivedPath));
+    expect(await File(opticalPath).readAsBytes(), orderedEquals(opticalBytes));
+    expect(await File(receivedPath).readAsBytes(), orderedEquals(bytes));
+    final unsafe = await scan(sample, '../outside.bin');
+    Future<bool> noPrompt() async => fail('No receive prompt expected');
+    await expectLater(
+      session.receiveOptical(sender, unsafe, confirm: noPrompt),
+      throwsFormatException,
+    );
+    expect(await folder.list().length, 2);
+
     session.policy(session.peers[route.pin]!, true);
     await session.settingsSaved;
     await tester.pumpWidget(const SizedBox.shrink());
@@ -127,7 +203,35 @@ void main() {
     expect(session.pin, identity);
     expect(session.background.enabled, isTrue, reason: session.message);
     expect(session.peers[route.pin]?.auto, isTrue);
-    expect(session.inbox.single.source.path, receivedPath);
+    expect(
+      session.inbox.map((item) => item.source.path),
+      unorderedEquals([receivedPath, opticalPath]),
+    );
+    sender = session.peers[route.pin]!;
+    expect(
+      session.canUseOptical(sender),
+      isFalse,
+      reason: 'Optical is opt-in each session',
+    );
+    session.enableOptical(true);
+    await expectLater(
+      session.receiveOptical(sender, optical, confirm: noPrompt),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          contains('already received'),
+        ),
+      ),
+    );
+    final automatic = await scan(sample, 'auto-qr.bin');
+    expect(
+      await session.receiveOptical(sender, automatic, confirm: noPrompt),
+      isTrue,
+    );
+    final autoPath = session.inbox.first.source.path;
+    expect(await File(autoPath).readAsBytes(), orderedEquals(opticalBytes));
+    session.enableOptical(false);
 
     await tester.pumpWidget(MaterialApp(home: Home('FossDrop', session)));
     await until(() => !session.discovery.refreshing, 'restart discovery');
@@ -156,6 +260,8 @@ void main() {
     );
     await until(() => session.inbox.isEmpty, 'clear');
     expect(await File(receivedPath).exists(), isFalse);
+    expect(await File(opticalPath).exists(), isFalse);
+    expect(await File(autoPath).exists(), isFalse);
     expect(await source.exists(), isTrue);
     const emulator = bool.fromEnvironment('FOSSDROP_ADB_TEST');
     Future<void> android(String stage) async {
@@ -167,7 +273,7 @@ void main() {
             .cast<List<int>>()
             .transform(utf8.decoder)
             .join()
-            .timeout(const Duration(seconds: 25));
+            .timeout(const Duration(seconds: 75));
         expect(response, 'ok', reason: stage);
       } finally {
         socket.destroy();
@@ -194,12 +300,25 @@ void main() {
     expect(textOffer[3], 'Shared text.txt');
     peer.call(['reply', textOffer[1], 'yes']);
     final textPath = (await event('received'))[3];
-    expect(await File(textPath).readAsBytes(), orderedEquals(utf8.encode(note)));
-    await until(() => session.transfers.isEmpty && !File(draft.path).existsSync(), 'finish text');
+    expect(
+      await File(textPath).readAsBytes(),
+      orderedEquals(utf8.encode(note)),
+    );
+    await until(
+      () => session.transfers.isEmpty && !File(draft.path).existsSync(),
+      'finish text',
+    );
 
     final png = image.encodePng(image.Image(width: 3, height: 2));
     final photo = await File(p.join(temp.path, 'photo.png')).writeAsBytes(png);
-    peer.call(['send', identity, '127.0.0.1', '${session.discovery.port}', photo.path, 'photo.png']);
+    peer.call([
+      'send',
+      identity,
+      '127.0.0.1',
+      '${session.discovery.port}',
+      photo.path,
+      'photo.png',
+    ]);
     await event('sent');
     await until(() => session.inbox.isNotEmpty, 'automatic image');
     final item = session.inbox.single.source;
@@ -215,6 +334,54 @@ void main() {
       expect(await session.sharing!.readText(), 'android-shared-text');
       expect(session.transfers, isEmpty);
       session.select(null);
+      const fixtureName = 'selection.txt';
+      const fixtureText = 'FossDrop picker fixture\n';
+      Future<void> browseFiles() async {
+        await tester.pumpAndSettle();
+        await tester.drag(find.byType(ListView), const Offset(0, 1000));
+        await tester.pumpAndSettle();
+        await tapVisible(find.text('Send'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('File'));
+        await tester.pumpAndSettle();
+        await until(
+          () => find.byType(LinearProgressIndicator).evaluate().isEmpty,
+          'load file browser',
+        );
+      }
+
+      await browseFiles();
+      await tapVisible(find.text('Browse with Android'));
+      await android('pick');
+      await until(
+        () => session.sharing != null,
+        'picker selection after recreation',
+      );
+      expect(session.sharing!.name, fixtureName);
+      expect(await session.sharing!.readText(), fixtureText);
+      session.select(null);
+
+      await browseFiles();
+      await tapVisible(find.text('Add a local folder'));
+      await android('folder');
+      final folder = find.text('FossDropFixture');
+      await until(() => folder.evaluate().isNotEmpty, 'retained folder grant');
+      await tapVisible(folder);
+      await until(
+        () => find.text(fixtureName).evaluate().isNotEmpty,
+        'list granted folder',
+      );
+      await tapVisible(find.text(fixtureName));
+      await until(() => session.sharing != null, 'select from granted folder');
+      expect(await session.sharing!.readText(), fixtureText);
+      session.select(null);
+
+      await browseFiles();
+      expect(folder, findsOneWidget);
+      await tapVisible(find.byTooltip('Remove folder access'));
+      await until(() => folder.evaluate().isEmpty, 'remove folder grant');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       offscreen = true;
       await android('home');
       await until(

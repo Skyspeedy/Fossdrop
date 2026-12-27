@@ -1,8 +1,10 @@
 # Screen-to-camera file transfer benchmark
 
-**Phase 5: UNFINISHED. Real-camera performance: UNVERIFIED.** Neither optical
-file transfer mode is implemented in 0.5.0. The pairing QR screenshot test
-does not measure file transfer.
+**Real-camera success and performance: UNVERIFIED.** Starting with 0.5.1,
+Android, Windows and Linux can display black-and-white or multicolour file QR
+sequences; Android can scan both. Automated tests decode synthetic camera
+frames and verify file reconstruction, but do not measure real-camera success
+or throughput. The pairing QR screenshot test exercises a separate feature.
 
 ## Question
 
@@ -13,9 +15,11 @@ itself through the camera, with no file bytes supplied over IP.
 
 ## Matched trials
 
-1. Use identical synthetic binary files at several sizes, including one that
-   requires many frames. Record the original byte count and SHA-256 digest.
-   Use equivalent framing, error recovery and integrity checks in both modes.
+1. Pair on current builds and enable optical file transfer. After pairing,
+   disable the IP route between the devices. Use identical synthetic binary
+   files at several sizes up to 128 KiB, including one that requires many
+   frames. Record the original byte count and SHA-256 digest. Use equivalent
+   framing, error recovery and integrity checks in both modes.
 2. Use the same screen, camera, symbol dimensions, brightness, distance,
    angle and lighting for each matched pair. Record frame rate, payload per
    frame, redundancy, device models and app builds. Vary lighting and angle
