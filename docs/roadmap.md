@@ -33,9 +33,11 @@ synthetic camera frames do not count as real phones.
 - [x] Persist Android picker favourites and the last 20 picks per location,
   filter the current folder and clear history on grant removal. Bound preview
   copies and remove temporary previews. The [first CI run][picker] built the
-  APK but stalled at Dart Development Service startup before the AOSP test;
-  the harness now connects to the VM service directly. Physical-phone checks:
-  **UNVERIFIED**.
+  APK but failed at Dart Development Service (DDS) startup. The full AOSP
+  test and all other jobs then passed on [`bcc8e6f`][qr]. A subsequent CI run
+  showed that Flutter's test runner needs DDS for its golden-file protocol.
+  The harness keeps DDS and retries once only if it fails to start before
+  testing. Physical-phone checks: **UNVERIFIED**.
 - [x] Suspend QR rendering in the background or while paused, keep the
   five-minute expiry, and count grouped colour frames in the display estimate.
   Restart the scanner stream after activity changes, including fallback when
@@ -55,6 +57,9 @@ synthetic camera frames do not count as real phones.
   activity recreation and background receiving under battery restrictions.
   Receiving already uses an opt-in foreground service and respects Android's
   force-stop and reboot behaviour.
+- [x] Limit image preview memory with scaled JPEG decoding, a lower PNG pixel
+  cap and one preview at a time; release the thumbnail when the dialog closes.
+  Physical-phone memory checks: **UNVERIFIED**.
 - [ ] Run the physical-phone checklist below. **UNVERIFIED**.
 - [ ] Confirm all jobs green on the final M1 commit and link its APK.
 
@@ -141,3 +146,4 @@ repository yet; locate it before choosing the format or migration strategy.
 [baseline]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52203382457
 [batch]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52206850750
 [picker]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52207390584
+[qr]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52210965300

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'file_browser.dart';
 import 'files.dart';
+import 'image_preview.dart';
 import 'optical_view.dart';
 import 'pairing.dart';
 import 'radios.dart';
@@ -130,6 +131,7 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   Session get model => widget.model;
   bool dragging = false, picking = false, managing = false;
+  bool _previewing = false;
 
   Future<void> pick() async {
     setState(() => picking = true);
@@ -217,40 +219,42 @@ class _HomeState extends State<Home> {
   }
 
   Future<void> preview(Source source) async {
+    if (_previewing) return;
+    _previewing = true;
     try {
-      final text = source.kind == ContentKind.text
-          ? await source.readText()
-          : null;
-      final image = text == null ? await previewImage(source.path) : null;
+      if (source.kind == ContentKind.image) {
+        await showImagePreview(context, source);
+        return;
+      }
+      final text = await source.readText();
       if (!mounted) return;
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text(source.name),
           scrollable: true,
-          content: text != null
-              ? SelectableText(text)
-              : Image.memory(image!, fit: BoxFit.contain),
+          content: SelectableText(text),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Close'),
             ),
-            if (text != null)
-              FilledButton(
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: text));
-                  if (context.mounted) Navigator.pop(context);
-                  if (mounted) model.notice('Text copied');
-                },
-                child: const Text('Copy text'),
-              ),
+            FilledButton(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: text));
+                if (context.mounted) Navigator.pop(context);
+                if (mounted) model.notice('Text copied');
+              },
+              child: const Text('Copy text'),
+            ),
           ],
         ),
       );
     } catch (_) {
       if (mounted)
         model.notice('Preview supports small UTF-8 text, JPEG and PNG files.');
+    } finally {
+      _previewing = false;
     }
   }
 

@@ -120,7 +120,8 @@ select the file again.
   the item to read it and **Copy text** to copy it. Links stay plain text.
 * **Send → Image**: pick an image and choose a paired device. The original
   bytes, including any photo metadata, are sent. Tap the eye on the selection
-  or the received row for a local preview (JPEG/PNG up to 16 MiB and 16 MP).
+  or the received row for a local preview (up to 16 MiB; 16 MP for JPEG and
+  8 MP for static PNG).
   Other formats and larger images can still be transferred and saved.
 * On Android try **Share → FossDrop** from another app with one image or plain
   text. Check the selection before choosing a recipient. Try declining first,

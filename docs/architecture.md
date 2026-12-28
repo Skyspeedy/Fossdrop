@@ -92,8 +92,10 @@ draft directory, retained for retry and removed on success, dismissal or next
 startup. The offer and notifications contain a fixed filename, never the note.
 Android prioritizes an attached stream over caption text. Images use the
 original file stream. Suffixes are UI hints only. Preview is explicitly invoked
-and restricted by decoder, dimensions and byte count. No preview is needed to
-receive, verify, save or clear an item.
+and restricted by decoder, dimensions and byte count. Flutter produces a
+thumbnail directly when the codec supports it; PNG has a smaller pixel budget
+because it can require a full decode. Preview images are released when the
+dialog closes. No preview is needed to receive, verify, save or clear an item.
 
 ## Phase 4 Android radio experiments
 

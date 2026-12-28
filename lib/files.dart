@@ -2,6 +2,8 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +13,7 @@ import 'package:zxing2/qrcode.dart';
 
 const platform = MethodChannel('org.fossdrop/files');
 const maxTextBytes = 64 * 1024;
+const maxPreviewImageBytes = 16 * 1024 * 1024;
 const _images = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'avif'];
 
 enum ContentKind { file, text, image }
@@ -24,7 +27,8 @@ ContentKind kindOf(String name) {
 
 String? textError(String? value) {
   if (value == null || value.trim().isEmpty) return 'Enter text first.';
-  if (utf8.encode(value).length > maxTextBytes) return 'Use up to 64 KiB of UTF-8 text.';
+  if (utf8.encode(value).length > maxTextBytes)
+    return 'Use up to 64 KiB of UTF-8 text.';
   return null;
 }
 
@@ -63,7 +67,8 @@ class Source {
     final input = await File(path).open();
     try {
       final data = await input.read(maxTextBytes + 1);
-      if (data.length > maxTextBytes) throw const FormatException('Text too large');
+      if (data.length > maxTextBytes)
+        throw const FormatException('Text too large');
       return utf8.decode(data);
     } finally {
       await input.close();
@@ -77,36 +82,67 @@ class Source {
 
 Future<Source?> chooseFile({bool images = false}) async {
   if (Platform.isAndroid) {
-    final source = await platform.invokeMapMethod<Object?, Object?>(
-      'pick', {'images': images},
-    );
+    final source = await platform.invokeMapMethod<Object?, Object?>('pick', {
+      'images': images,
+    });
     return source == null ? null : Source.android(source);
   }
-  final file = await openFile(acceptedTypeGroups: [
-    if (images) const XTypeGroup(label: 'Images', extensions: _images),
-  ]);
+  final file = await openFile(
+    acceptedTypeGroups: [
+      if (images) const XTypeGroup(label: 'Images', extensions: _images),
+    ],
+  );
   return file == null ? null : Source(file.path, file.name);
 }
 
-// Only decode after an explicit preview request. Never alter the transfer bytes.
-Future<Uint8List> previewImage(String path) => Isolate.run(() {
-  final file = File(path);
-  if (file.lengthSync() > 16 * 1024 * 1024) throw const FormatException();
-  final data = file.readAsBytesSync();
-  final decoder = image.findDecoderForData(data);
-  if (decoder == null || (decoder is! image.PngDecoder && decoder is! image.JpegDecoder)) {
-    throw const FormatException();
+Future<(ui.ImmutableBuffer, bool)> _previewBuffer(String path) async {
+  final file = await File(path).open();
+  try {
+    final size = await file.length();
+    if (size > maxPreviewImageBytes) throw const FormatException();
+    final data = await file.read(size + 1);
+    if (data.length != size || size < 8) throw const FormatException();
+    final jpeg = data[0] == 0xff && data[1] == 0xd8 && data[2] == 0xff;
+    const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    if (!jpeg && !png.asMap().entries.every((e) => data[e.key] == e.value)) {
+      throw const FormatException();
+    }
+    return (await ui.ImmutableBuffer.fromUint8List(data), jpeg);
+  } finally {
+    await file.close();
   }
-  final info = decoder.startDecode(data);
-  if (info == null || info.width * info.height > 16000000 ||
-      info.width > 16384 || info.height > 16384) throw const FormatException();
-  final frame = image.bakeOrientation(decoder.decodeFrame(0)!);
-  final thumb = frame.width > 1024 || frame.height > 1024
-      ? image.copyResize(frame, width: frame.width >= frame.height ? 1024 : null,
-          height: frame.height > frame.width ? 1024 : null)
-      : frame;
-  return image.encodePng(thumb);
-});
+}
+
+// Let Flutter decode directly to the preview size where supported. PNG can
+// require a full-sized decode, so give it a lower pixel budget than JPEG.
+// The caller owns the returned image; it is never put into the image cache.
+Future<ui.Image> previewImage(String path) async {
+  final (buffer, jpeg) = await _previewBuffer(path);
+  ui.ImageDescriptor? descriptor;
+  ui.Codec? codec;
+  try {
+    final info = descriptor = await ui.ImageDescriptor.encoded(buffer);
+    final width = info.width, height = info.height;
+    if (width <= 0 ||
+        height <= 0 ||
+        width > 16384 ||
+        height > 16384 ||
+        width * height > (jpeg ? 16000000 : 8000000)) {
+      throw const FormatException();
+    }
+    final scale = math.min(1.0, 1024 / math.max(width, height));
+    codec = await info.instantiateCodec(
+      targetWidth: math.max(1, (width * scale).round()),
+      targetHeight: math.max(1, (height * scale).round()),
+    );
+    if (codec.frameCount != 1) throw const FormatException();
+    return (await codec.getNextFrame()).image;
+  } finally {
+    codec?.dispose();
+    descriptor?.dispose();
+    buffer.dispose();
+  }
+}
 
 Future<bool> exportFile(Source file) async {
   if (Platform.isAndroid) {

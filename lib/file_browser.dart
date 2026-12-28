@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'files.dart';
+import 'image_preview.dart';
 import 'session.dart';
 
 class FileBrowser extends StatefulWidget {
@@ -225,11 +226,11 @@ class _FileBrowserState extends State<FileBrowser> {
   }
 
   Future<void> _preview(_Entry item) async {
-    if (item.folder) return;
+    if (item.folder || _picking) return;
     final kind = kindOf(item.name);
     if (kind == ContentKind.file ||
         item.size >
-            (kind == ContentKind.text ? maxTextBytes : 16 * 1024 * 1024)) {
+            (kind == ContentKind.text ? maxTextBytes : maxPreviewImageBytes)) {
       setState(() => _error = 'Preview is unavailable for this file.');
       return;
     }
@@ -262,21 +263,7 @@ class _FileBrowserState extends State<FileBrowser> {
           ),
         );
       } else {
-        final bytes = await previewImage(source.path);
-        if (!mounted) return;
-        await showDialog<void>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text(source.name),
-            content: Image.memory(bytes, fit: BoxFit.contain),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Close'),
-              ),
-            ],
-          ),
-        );
+        await showImagePreview(context, source);
       }
     } catch (_) {
       if (mounted)
