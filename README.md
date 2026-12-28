@@ -65,34 +65,39 @@ CI keeps artifacts for 14 days. Building does not publish a GitHub Release.
 automated screenshot test checks that the desktop reader recovers the full
 pin and code from a pairing invitation.
 
-Android, Windows and Linux can display file QR frames. An Android recipient
-uses its camera to collect the file bytes. Both black-and-white and multicolour
-frames carry file data; no network route is needed after pairing. Use IP for
-files larger than 128 KiB and for delivery status on the sending device.
+Android, Windows and Linux can display file QR frames; an Android recipient
+scans them with its camera. This is a direct, unpaired screen-to-camera transfer:
+no account, pairing, Wi-Fi, or network connection is needed. The QR is visible
+plaintext, so anyone who can see the sender's display can scan the file. The
+receiver checks the included checksum and asks before saving; sender identity
+is not authenticated. Both monochrome and multicolour frames carry file data.
 
-1. Pair on current builds. For a pairing made before 0.5.1, remove the device
-   on **both** sides and pair again to enable file QRs. Existing pairings still
-   work for IP sharing.
-2. Enable **Optical file transfer · Experimental** on both devices. The switch
-   resets when the app process restarts. On the sender, choose content and
-   **Send via file QR**, then choose the paired recipient.
-3. On Android, choose **Scan file QR**, select the paired sender and allow
-   camera access. Fit the entire QR in view. For colour, turn on **Multicolour**
-   on both screens. You can switch modes without losing already collected blocks.
-4. Keep the sender's display open until the receiver verifies the file. With
-   **Ask first**, accept the verified file to add it to **Recently received**.
-   The sequence expires after five minutes; close and start a new one if needed.
+1. Enable **Optical file transfer · Experimental** on both devices. This opt-in
+resets when the app process restarts.
+2. On the sender choose a file and **Send directly by QR**. On Android choose
+   **Receive by QR** and allow camera access. No paired-device selection is needed.
+3. Fit the full QR in view. Turn on **Multicolour** on both screens to use the
+   three-layer mode. Switching modes keeps already collected blocks.
+4. Keep the sender's display open until the receiver verifies the file. Accept
+   the confirmation to save it in **Recently received**. Transfers expire after
+   five minutes. The limit is 128 KiB; use IP sharing for larger files and a
+   sender-visible delivery status.
 
-Real-camera transfer success and speed in both modes are **UNVERIFIED**. The
+The faster carousel uses 280 data bytes per QR block and advances every 200 ms.
+Its idealized payload ceiling is about 1.4 kB/s monochrome and 4.2 kB/s in the
+three-layer colour mode, before metadata and missed camera frames. Those are
+design-rate estimates, **not measured camera speeds**. Real-camera transfer
+success and speed remain **UNVERIFIED**. The
 [camera benchmark](docs/qr-benchmark.md) describes how to compare verified file
 bytes per second in matched trials.
 
 ### Choose files on Android
 
-**Send → File** and **Send → Image** open a lightweight browser with no
-thumbnails. Choose a received file, or tap **Add a local folder** and grant
-read access in Android once. Tap **Remove folder access** to revoke a grant.
-Use **Browse with Android** for a location outside the in-app browser. When
+**Send → File** and **Send → Image** open a folder-and-file picker inside
+FossDrop. Choose **Add location** to grant a local folder, navigate folders,
+and select a file; **Remove folder access** revokes that grant. **Browse all
+files with Android** opens the system picker for locations not granted to the
+in-app browser. The browser shows folders and files without thumbnails. When
 Android replaces the FossDrop activity while its picker is open, the retained
 engine can still receive the result. If the process is killed during copying,
 reopen FossDrop: it can retry the copy if the provider allowed a persistent

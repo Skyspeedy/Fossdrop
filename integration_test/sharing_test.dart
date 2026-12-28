@@ -129,25 +129,14 @@ void main() {
     expect(await File(receivedPath).readAsBytes(), orderedEquals(bytes));
     debugPrint('Native session: paired and verified IP receipt');
 
-    final opticalKey = paired[4];
-    var sender = session.peers[route.pin]!;
-    expect(sender.opticalKey, opticalKey);
-    expect(session.canUseOptical(sender), isFalse);
     session.enableOptical(true);
-    expect(session.canUseOptical(sender), isTrue);
     Future<OpticalFile> scan(File fixture, String name) async {
-      final stream = await OpticalStream.prepare(
-        fixture.path,
-        name,
-        opticalKey,
-        route.pin,
-        identity,
-      );
+      final stream = await OpticalStream.prepare(fixture.path, name);
       final collector = OpticalCollector();
       for (var i = 0; i < stream.count; i++) {
         collector.add(stream.frame(i));
       }
-      return collector.open(opticalKey, route.pin, identity);
+      return collector.open();
     }
 
     final folder = Directory(p.dirname(p.dirname(receivedPath)));
@@ -158,9 +147,8 @@ void main() {
     Future<bool> decideOptical(String action) async {
       final context = tester.element(find.byType(Home));
       final pending = session.receiveOptical(
-        sender,
         optical,
-        confirm: () => reviewOptical(context, sender, optical),
+        confirm: () => reviewOptical(context, optical),
       );
       await until(
         () => find.text('Accept file QR?').evaluate().isNotEmpty,
@@ -195,7 +183,7 @@ void main() {
     final unsafe = await scan(sample, '../outside.bin');
     Future<bool> noPrompt() async => fail('No receive prompt expected');
     await expectLater(
-      session.receiveOptical(sender, unsafe, confirm: noPrompt),
+      session.receiveOptical(unsafe, confirm: noPrompt),
       throwsFormatException,
     );
     expect(await folder.list().length, 2);
@@ -212,15 +200,9 @@ void main() {
       session.inbox.map((item) => item.source.path),
       unorderedEquals([receivedPath, opticalPath]),
     );
-    sender = session.peers[route.pin]!;
-    expect(
-      session.canUseOptical(sender),
-      isFalse,
-      reason: 'Optical is opt-in each session',
-    );
     session.enableOptical(true);
     await expectLater(
-      session.receiveOptical(sender, optical, confirm: noPrompt),
+      session.receiveOptical(optical, confirm: noPrompt),
       throwsA(
         isA<FormatException>().having(
           (error) => error.message,
@@ -229,15 +211,14 @@ void main() {
         ),
       ),
     );
-    final automatic = await scan(sample, 'auto-qr.bin');
-    expect(
-      await session.receiveOptical(sender, automatic, confirm: noPrompt),
-      isTrue,
+    debugPrint(
+      'Native session: verified unpaired optical consent, restart and replay rejection',
     );
-    final autoPath = session.inbox.first.source.path;
-    expect(await File(autoPath).readAsBytes(), orderedEquals(opticalBytes));
-    debugPrint('Native session: verified optical consent, restart, replay and automatic receipt');
     session.enableOptical(false);
+    await expectLater(
+      session.receiveOptical(optical, confirm: noPrompt),
+      throwsStateError,
+    );
 
     await tester.pumpWidget(MaterialApp(home: Home('FossDrop', session)));
     await until(() => !session.discovery.refreshing, 'restart discovery');
@@ -267,7 +248,6 @@ void main() {
     await until(() => session.inbox.isEmpty, 'clear');
     expect(await File(receivedPath).exists(), isFalse);
     expect(await File(opticalPath).exists(), isFalse);
-    expect(await File(autoPath).exists(), isFalse);
     expect(await source.exists(), isTrue);
     const emulator = bool.fromEnvironment('FOSSDROP_ADB_TEST');
     Future<void> android(String stage) async {
@@ -333,7 +313,9 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     await session.clearRecent();
     expect(await File(item.path).exists(), isFalse);
-    debugPrint('Native session: verified return transfer, clear, text and image');
+    debugPrint(
+      'Native session: verified return transfer, clear, text and image',
+    );
 
     if (emulator) {
       await android('share');
@@ -358,7 +340,7 @@ void main() {
       }
 
       await browseFiles();
-      await tapVisible(find.text('Browse with Android'));
+      await tapVisible(find.text('Browse all files with Android'));
       await android('pick');
       await until(
         () => session.sharing != null,
@@ -369,7 +351,7 @@ void main() {
       session.select(null);
 
       await browseFiles();
-      await tapVisible(find.text('Add a local folder'));
+      await tapVisible(find.text('Add location'));
       await android('folder');
       final folder = find.text('000FossDropFixture');
       await until(() => folder.evaluate().isNotEmpty, 'retained folder grant');

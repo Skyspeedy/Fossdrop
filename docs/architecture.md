@@ -126,18 +126,16 @@ timing patterns. Indexed blocks repeat; the receiver ignores duplicates and
 can fill gaps on later passes in either mode. The receiver processes one
 bounded camera image at a time and discards frames while busy.
 
-After both devices confirm pairing, a dedicated TLS 1.3 exporter derives the
-optical key. Both store it with the peer in OS credential storage. Existing
-pairings need to be removed on both devices and recreated to obtain the key.
-The display carries a 128 KiB maximum file in a XChaCha20-Poly1305 envelope
-authenticated with both pins in sender/recipient order. Filename, SHA-256 and
-creation time are inside the envelope. Observers can record the encrypted
-frames, including the visible stream identifier and encoded size. The
-envelope's lifetime is five minutes; the scanner also checks for excessive
-clock skew. There is no sender delivery receipt.
+Optical sharing is direct and unpaired. The display carries a 128 KiB maximum
+file as visible plaintext QR frames; anyone who can see the display can read
+and reproduce them. Filename, SHA-256 and creation time accompany the file.
+The SHA-256 check detects accidental corruption but is not authentication: a
+malicious sender can replace the file and checksum. The five-minute transfer
+expiry and clock-skew check limit stale transfers but do not establish sender
+identity. There is no sender delivery receipt.
 
-The recipient verifies authentication, checksum and the native filename rules
-before applying **Ask first** or the sender's **Auto-accept** setting. It
+The receiver always asks for confirmation, regardless of paired-device
+auto-accept policy, then checks the checksum and native filename rules. It
 reserves a replay marker before publishing into a new private inbox directory
 by rename. Clearing the inbox does not clear replay markers; expired markers
 are pruned on subsequent receipts. See the [camera benchmark](qr-benchmark.md)
@@ -145,9 +143,10 @@ for the real-device verification protocol.
 
 ## Phase 5 Android file selection
 
-The lightweight browser lists received files and explicitly granted local
-document trees. It does not generate thumbnails and limits provider listings
-to 1,000 entries at a time. Android decides which folders can be granted. A
+The lightweight browser lists explicitly granted local document trees and
+does not mix them with **Recently received**. It does not generate thumbnails
+and limits provider listings to 1,000 entries at a time. Android decides which
+folders can be granted. A
 selection from the system picker or document tree is copied off the UI thread
 to cache in 256 KiB chunks. Where a document provider permits it, FossDrop
 holds a read grant during the copy so it can recover on process restart.

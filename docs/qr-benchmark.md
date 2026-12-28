@@ -15,11 +15,11 @@ itself through the camera, with no file bytes supplied over IP.
 
 ## Matched trials
 
-1. Pair on current builds and enable optical file transfer. After pairing,
-   disable the IP route between the devices. Use identical synthetic binary
+1. Enable optical file transfer without pairing. Use identical synthetic binary
    files at several sizes up to 128 KiB, including one that requires many
    frames. Record the original byte count and SHA-256 digest. Use equivalent
-   framing, error recovery and integrity checks in both modes.
+   framing, error recovery and checksum checks in both modes. The checksum is
+   unkeyed and does not authenticate the sender.
 2. Use the same screen, camera, symbol dimensions, brightness, distance,
    angle and lighting for each matched pair. Record frame rate, payload per
    frame, redundancy, device models and app builds. Vary lighting and angle

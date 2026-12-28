@@ -6,47 +6,27 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as hash;
-import 'package:cryptography/cryptography.dart';
 import 'package:qr/qr.dart';
 import 'package:zxing2/qrcode.dart' as zx;
 
 const opticalLimit = 128 * 1024;
 const opticalLifetime = Duration(minutes: 5);
 const _prefix = 'FDO1:';
-const _block = 256;
-const _header = 14; // 8-byte stream ID, 2-byte block index, 4-byte sealed size
-const _sealedLimit = opticalLimit + 2048;
-const _sealedMinimum = 42; // nonce, tag and metadata length field
-final _cipher = Xchacha20.poly1305Aead();
-
-SecretKey _key(String hex) {
-  if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(hex)) {
-    throw const FormatException(
-      'Pair the devices again to use optical sharing.',
-    );
-  }
-  return SecretKey([
-    for (var i = 0; i < hex.length; i += 2)
-      int.parse(hex.substring(i, i + 2), radix: 16),
-  ]);
-}
-
-List<int> _aad(String sender, String recipient) =>
-    utf8.encode('FDO1:$sender:$recipient');
+// Version 15-M still fits this 280-byte payload with the packet envelope.
+// Larger frames reduce the number of camera reads without making the QR denser.
+const _block = 280;
+const _header = 14; // 8-byte stream ID, 2-byte block index, 4-byte payload size
+const _payloadLimit = opticalLimit + 2048;
+const _payloadMinimum = 2;
 
 class OpticalStream {
-  OpticalStream._(this._sealed, this.expires);
-  final Uint8List _sealed;
+  OpticalStream._(this._payload, this._id, this.expires);
+  final Uint8List _payload;
+  final Uint8List _id;
   final DateTime expires;
-  int get count => (_sealed.length + _block - 1) ~/ _block;
+  int get count => (_payload.length + _block - 1) ~/ _block;
 
-  static Future<OpticalStream> prepare(
-    String path,
-    String name,
-    String key,
-    String sender,
-    String recipient,
-  ) async {
+  static Future<OpticalStream> prepare(String path, String name) async {
     final input = await File(path).open();
     final Uint8List bytes;
     try {
@@ -77,36 +57,28 @@ class OpticalStream {
     );
     if (metadata.length > 1024)
       throw const FormatException('File name too long.');
-    final plain = Uint8List(2 + metadata.length + bytes.length);
-    ByteData.sublistView(plain).setUint16(0, metadata.length);
-    plain.setAll(2, metadata);
-    plain.setAll(2 + metadata.length, bytes);
-    final secret = _key(key);
-    try {
-      final box = await _cipher.encrypt(
-        plain,
-        secretKey: secret,
-        aad: _aad(sender, recipient),
-      );
-      return OpticalStream._(box.concatenation(), expires);
-    } finally {
-      secret.destroy();
-      plain.fillRange(0, plain.length, 0);
-    }
+    final payload = Uint8List(2 + metadata.length + bytes.length);
+    ByteData.sublistView(payload).setUint16(0, metadata.length);
+    payload.setAll(2, metadata);
+    payload.setAll(2 + metadata.length, bytes);
+    final id = Uint8List.fromList(
+      List.generate(8, (_) => Random.secure().nextInt(256)),
+    );
+    return OpticalStream._(payload, id, expires);
   }
 
   String frame(int index) {
     RangeError.checkValueInInterval(index, 0, count - 1, 'index');
     final packet = Uint8List(_header + _block);
     final header = ByteData.sublistView(packet);
-    packet.setRange(0, 8, _sealed);
+    packet.setRange(0, 8, _id);
     header.setUint16(8, index);
-    header.setUint32(10, _sealed.length);
+    header.setUint32(10, _payload.length);
     final offset = index * _block;
     packet.setRange(
       _header,
-      _header + min(_block, _sealed.length - offset),
-      _sealed,
+      _header + min(_block, _payload.length - offset),
+      _payload,
       offset,
     );
     return '$_prefix${base64Url.encode(packet)}';
@@ -114,32 +86,23 @@ class OpticalStream {
 }
 
 class OpticalFile {
-  OpticalFile._(
-    this.id,
-    this.name,
-    List<int> bytes,
-    this.expires,
-    this.sender,
-    this.recipient,
-    this._key,
-  ) : bytes = List.unmodifiable(bytes);
-  final String id, name, sender, recipient, _key;
+  OpticalFile._(this.id, this.name, List<int> bytes, this.expires)
+    : bytes = List.unmodifiable(bytes);
+  final String id, name;
   final List<int> bytes;
   final DateTime expires;
-
-  bool verifiedFor(String sender, String recipient, String? key) =>
-      this.sender == sender && this.recipient == recipient && _key == key;
 }
 
 /// A bounded carousel: missed chunks come round again and duplicates do no work.
 class OpticalCollector {
-  Uint8List? _sealed, _seen;
+  Uint8List? _payload, _seen;
   List<int>? _id;
+  int? _blockSize;
   int done = 0;
   int get total => _seen?.length ?? 0;
 
   bool add(String text) {
-    if (!text.startsWith(_prefix) || text.length != _prefix.length + 360)
+    if (!text.startsWith(_prefix) || text.length != _prefix.length + 392)
       return false;
     final Uint8List data;
     try {
@@ -147,50 +110,34 @@ class OpticalCollector {
     } on FormatException {
       return false;
     }
-    if (data.length != _header + _block) return false;
+    final block = data.length - _header;
+    if (block != _block) return false;
     final header = ByteData.sublistView(data);
     final index = header.getUint16(8);
     final size = header.getUint32(10);
-    final count = (size + _block - 1) ~/ _block;
-    if (size < _sealedMinimum || size > _sealedLimit || index >= count)
+    final count = (size + block - 1) ~/ block;
+    if (size < _payloadMinimum || size > _payloadLimit || index >= count)
       return false;
     _id ??= data.sublist(0, 8);
-    _sealed ??= Uint8List(size);
+    _payload ??= Uint8List(size);
     _seen ??= Uint8List(count);
-    if (_sealed!.length != size || _seen![index] != 0) return false;
+    _blockSize ??= block;
+    if (_payload!.length != size || _blockSize != block || _seen![index] != 0)
+      return false;
     for (var i = 0; i < 8; i++) {
       if (_id![i] != data[i]) return false;
     }
-    final offset = index * _block;
-    _sealed!.setRange(offset, min(offset + _block, size), data, _header);
+    final offset = index * block;
+    _payload!.setRange(offset, min(offset + block, size), data, _header);
     _seen![index] = 1;
     return ++done == count;
   }
 
-  Future<OpticalFile> open(String key, String sender, String recipient) async {
-    final sealed = _sealed;
-    if (sealed == null || done != total)
+  Future<OpticalFile> open() async {
+    final payload = _payload;
+    if (payload == null || done != total)
       throw const FormatException('Incomplete file.');
-    final nonce = Uint8List.sublistView(sealed, 0, 24);
-    for (var i = 0; i < 8; i++) {
-      if (_id![i] != nonce[i]) throw const FormatException('Incorrect stream.');
-    }
-    final secret = _key(key);
-    final List<int> plain;
-    try {
-      plain = await _cipher.decrypt(
-        SecretBox.fromConcatenation(
-          sealed,
-          nonceLength: 24,
-          macLength: 16,
-          copy: false,
-        ),
-        secretKey: secret,
-        aad: _aad(sender, recipient),
-      );
-    } finally {
-      secret.destroy();
-    }
+    final plain = payload;
     if (plain.length < 2) throw const FormatException('Incorrect file header.');
     final length = (plain[0] << 8) + plain[1];
     if (length > 1024 ||
@@ -217,13 +164,10 @@ class OpticalCollector {
       throw const FormatException('Checksum did not match.');
     }
     return OpticalFile._(
-      base64Url.encode(nonce),
+      base64Url.encode(_id!),
       metadata['name'] as String,
       bytes,
       expires,
-      sender,
-      recipient,
-      key,
     );
   }
 }

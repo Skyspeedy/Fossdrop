@@ -24,20 +24,12 @@ class _FileBrowserState extends State<FileBrowser> {
   final _trail = <_Folder>[];
   List<_Entry> _entries = [];
   bool _loading = true, _picking = false, _limited = false;
-  String _search = '';
   String? _error;
-  final _filter = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     unawaited(_load());
-  }
-
-  @override
-  void dispose() {
-    _filter.dispose();
-    super.dispose();
   }
 
   Future<void> _load() async {
@@ -99,8 +91,6 @@ class _FileBrowserState extends State<FileBrowser> {
     } else {
       _trail.add(folder);
     }
-    _filter.clear();
-    _search = '';
     unawaited(_load());
   }
 
@@ -170,23 +160,12 @@ class _FileBrowserState extends State<FileBrowser> {
       final items = _entries
           .where(
             (item) =>
-                (item.folder ||
-                    !widget.images ||
-                    item.image ||
-                    kindOf(item.name) == ContentKind.image) &&
-                item.name.toLowerCase().contains(_search),
+                item.folder ||
+                !widget.images ||
+                item.image ||
+                kindOf(item.name) == ContentKind.image,
           )
           .toList();
-      final received = root
-          ? widget.session.inbox
-                .where(
-                  (item) =>
-                      (!widget.images ||
-                          item.source.kind == ContentKind.image) &&
-                      item.source.name.toLowerCase().contains(_search),
-                )
-                .toList()
-          : <Received>[];
       return PopScope(
         canPop: root && !_picking,
         onPopInvokedWithResult: (didPop, _) {
@@ -197,11 +176,7 @@ class _FileBrowserState extends State<FileBrowser> {
             leading: root
                 ? null
                 : BackButton(onPressed: busy ? null : () => _go(null)),
-            title: Text(
-              root
-                  ? (widget.images ? 'Choose an image' : 'Choose a file')
-                  : _trail.last.name,
-            ),
+            title: Text(root ? 'Choose from locations' : _trail.last.name),
           ),
           body: SafeArea(
             child: CustomScrollView(
@@ -213,17 +188,23 @@ class _FileBrowserState extends State<FileBrowser> {
                       if (root) ...[
                         ListTile(
                           leading: const Icon(Icons.folder_open),
-                          title: const Text('Add a local folder'),
+                          title: const Text('Add location'),
                           subtitle: const Text(
-                            'Grant access once, then browse here.',
+                            'Choose a folder to browse inside FossDrop.',
                           ),
                           onTap: busy ? null : _grant,
                         ),
                         ListTile(
                           leading: const Icon(Icons.open_in_new),
-                          title: const Text('Browse with Android'),
+                          title: const Text('Browse all files with Android'),
                           onTap: busy ? null : () => _choose(),
                         ),
+                        if (_roots.isEmpty)
+                          const ListTile(
+                            subtitle: Text(
+                              'Add a location or browse with Android to start.',
+                            ),
+                          ),
                         for (final folder in _roots)
                           ListTile(
                             leading: const Icon(Icons.folder_outlined),
@@ -236,50 +217,27 @@ class _FileBrowserState extends State<FileBrowser> {
                             ),
                           ),
                       ],
-                      Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: TextField(
-                          controller: _filter,
-                          decoration: InputDecoration(
-                            labelText: root
-                                ? 'Filter received files'
-                                : 'Filter this folder',
-                          ),
-                          onChanged: (value) => setState(
-                            () => _search = value.trim().toLowerCase(),
-                          ),
-                        ),
-                      ),
                       if (_error case final error?)
                         ListTile(title: Text(error)),
                       if (busy) const LinearProgressIndicator(),
-                      if (root)
-                        const ListTile(title: Text('Recently received')),
                       if (_limited)
                         const ListTile(
                           subtitle: Text(
                             'Showing up to 1,000 entries. Use Android’s picker for the full folder.',
                           ),
                         ),
-                      if (!busy && (root ? received.isEmpty : items.isEmpty))
-                        const ListTile(subtitle: Text('No matching files.')),
+                      if (!busy && !root && items.isEmpty)
+                        const ListTile(
+                          subtitle: Text(
+                            'This folder has no selectable files.',
+                          ),
+                        ),
                     ],
                   ),
                 ),
                 SliverList.builder(
-                  itemCount: root ? received.length : items.length,
+                  itemCount: root ? 0 : items.length,
                   itemBuilder: (context, index) {
-                    if (root) {
-                      final item = received[index];
-                      return ListTile(
-                        leading: const Icon(Icons.insert_drive_file_outlined),
-                        title: Text(item.source.name),
-                        subtitle: Text(fileSize(item.size)),
-                        onTap: busy
-                            ? null
-                            : () => Navigator.pop(context, item.source),
-                      );
-                    }
                     final item = items[index];
                     return ListTile(
                       leading: Icon(

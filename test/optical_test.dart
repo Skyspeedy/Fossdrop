@@ -7,23 +7,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fossdrop/optical.dart';
 
 void main() {
-  final key = '6a' * 32;
-  final alice = 'ab' * 32, bob = 'cd' * 32;
-
   test(
-    'out-of-order carousel recovers a missed frame and authenticates bytes',
+    'unpaired out-of-order carousel recovers a missed frame and checks bytes',
     () async {
       final folder = await Directory.systemTemp.createTemp('fossdrop-optical-');
       addTearDown(() => folder.delete(recursive: true));
       final bytes = List.generate(2407, (i) => i % 251);
       final source = await File('${folder.path}/sample').writeAsBytes(bytes);
-      final stream = await OpticalStream.prepare(
-        source.path,
-        'Café.bin',
-        key,
-        alice,
-        bob,
-      );
+      final stream = await OpticalStream.prepare(source.path, 'Café.bin');
       final received = OpticalCollector();
       expect(received.add('FDO1:invalid'), isFalse);
       for (var index = stream.count - 1; index > 0; index--) {
@@ -31,13 +22,11 @@ void main() {
         expect(received.add(stream.frame(index)), isFalse);
       }
       expect(received.done, stream.count - 1);
-      await expectLater(received.open(key, alice, bob), throwsFormatException);
+      await expectLater(received.open(), throwsFormatException);
       expect(received.add(stream.frame(0)), isTrue);
-      final file = await received.open(key, alice, bob);
+      final file = await received.open();
       expect(file.name, 'Café.bin');
       expect(file.bytes, orderedEquals(bytes));
-      await expectLater(received.open(key, bob, alice), throwsException);
-      await expectLater(received.open('34' * 32, alice, bob), throwsException);
 
       final corrupt = OpticalCollector();
       final frame = base64Url.decode(stream.frame(0).substring(5));
@@ -46,10 +35,10 @@ void main() {
       for (var i = 1; i < stream.count; i++) {
         corrupt.add(stream.frame(i));
       }
-      await expectLater(corrupt.open(key, alice, bob), throwsException);
+      await expectLater(corrupt.open(), throwsFormatException);
       await source.writeAsBytes(Uint8List(opticalLimit + 1));
       await expectLater(
-        OpticalStream.prepare(source.path, 'sample', key, alice, bob),
+        OpticalStream.prepare(source.path, 'sample'),
         throwsFormatException,
       );
     },
@@ -90,13 +79,7 @@ void main() {
       addTearDown(() => folder.delete(recursive: true));
       final bytes = List.generate(1100, (i) => (i * 113 + 45) % 253);
       final source = await File('${folder.path}/sample').writeAsBytes(bytes);
-      final stream = await OpticalStream.prepare(
-        source.path,
-        'sample',
-        key,
-        alice,
-        bob,
-      );
+      final stream = await OpticalStream.prepare(source.path, 'sample');
       for (final colour in [false, true]) {
         final collector = OpticalCollector();
         final stride = colour ? 3 : 1;
@@ -142,10 +125,7 @@ void main() {
             collector.add(packet);
           }
         }
-        expect(
-          (await collector.open(key, alice, bob)).bytes,
-          orderedEquals(bytes),
-        );
+        expect((await collector.open()).bytes, orderedEquals(bytes));
       }
     },
   );

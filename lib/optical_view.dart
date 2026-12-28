@@ -11,9 +11,8 @@ import 'optical.dart';
 import 'session.dart';
 
 class OpticalSend extends StatefulWidget {
-  const OpticalSend(this.session, this.peer, this.source, {super.key});
+  const OpticalSend(this.session, this.source, {super.key});
   final Session session;
-  final Peer peer;
   final Source source;
 
   @override
@@ -32,13 +31,7 @@ class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    widget.session.addListener(_trustChanged);
     unawaited(_prepare());
-  }
-
-  void _trustChanged() {
-    if (!widget.session.canUseOptical(widget.peer))
-      _stop('Recipient is no longer available.');
   }
 
   void _stop(String message) {
@@ -56,14 +49,11 @@ class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
       final stream = await OpticalStream.prepare(
         widget.source.path,
         widget.source.name,
-        widget.peer.opticalKey!,
-        widget.session.pin,
-        widget.peer.pin,
       );
-      if (!mounted || !widget.session.canUseOptical(widget.peer)) return;
+      if (!mounted) return;
       _stream = stream;
       _timer = Timer.periodic(
-        const Duration(milliseconds: 350),
+        const Duration(milliseconds: 200),
         (_) => unawaited(_advance()),
       );
       await _advance();
@@ -124,7 +114,6 @@ class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    widget.session.removeListener(_trustChanged);
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
@@ -132,7 +121,7 @@ class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Display file QR')),
+    appBar: AppBar(title: const Text('Send directly by QR')),
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
@@ -141,16 +130,13 @@ class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
             shrinkWrap: true,
             padding: const EdgeInsets.all(16),
             children: [
-              Text(
-                '${widget.source.name} → ${widget.peer.name}',
-                textAlign: TextAlign.center,
-              ),
+              Text(widget.source.name, textAlign: TextAlign.center),
               const SizedBox(height: 8),
               if (_message case final message?)
                 Text(message, textAlign: TextAlign.center)
               else ...[
                 const Text(
-                  'On the receiving Android device, open Scan file QR and choose this sender. Keep this display open until the receiver verifies the file.',
+                  'On the receiving Android device, open Receive by QR. No pairing or network is needed. Anyone who can see the QR can read the file, so use it only with someone you trust.',
                   textAlign: TextAlign.center,
                 ),
                 SwitchListTile(
@@ -241,25 +227,20 @@ class _Modules extends CustomPainter {
 }
 
 class OpticalScan extends StatefulWidget {
-  const OpticalScan(this.session, this.peer, {super.key});
+  const OpticalScan(this.session, {super.key});
   final Session session;
-  final Peer peer;
 
   @override
   State<OpticalScan> createState() => _OpticalScanState();
 }
 
-Future<bool> reviewOptical(
-  BuildContext context,
-  Peer peer,
-  OpticalFile file,
-) async =>
+Future<bool> reviewOptical(BuildContext context, OpticalFile file) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Accept file QR?'),
         content: Text(
-          'From ${peer.name}\n${file.name} · ${fileSize(file.bytes.length)}\nChecksum verified',
+          'Nearby device · ${file.name} · ${fileSize(file.bytes.length)}\nChecksum matched; sender identity is not verified.',
         ),
         actions: [
           TextButton(
@@ -289,19 +270,7 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    widget.session.addListener(_trustChanged);
     _syncCamera();
-  }
-
-  void _trustChanged() {
-    if (!widget.session.canUseOptical(widget.peer) && _error == null) {
-      setState(() {
-        _error = 'Sender is no longer available.';
-        _file = null;
-        _collector = OpticalCollector();
-      });
-      _syncCamera();
-    }
   }
 
   void _syncCamera() {
@@ -318,8 +287,7 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
             token != _generation ||
             !_visible ||
             _file != null ||
-            _error != null ||
-            !widget.session.canUseOptical(widget.peer))
+            _error != null)
           return;
         final cameras = await availableCameras();
         if (token != _generation || !mounted) return;
@@ -365,7 +333,7 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
         _decoding ||
         _file != null ||
         _error != null ||
-        _interval.elapsedMilliseconds < 120)
+        _interval.elapsedMilliseconds < 100)
       return;
     _interval.reset();
     _decoding = true;
@@ -386,11 +354,7 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
       final before = collector.done;
       for (final packet in packets) {
         if (collector.add(packet)) {
-          final file = await collector.open(
-            widget.peer.opticalKey!,
-            widget.peer.pin,
-            widget.session.pin,
-          );
+          final file = await collector.open();
           if (!mounted || token != _generation || collector != _collector)
             return;
           setState(() => _file = file);
@@ -405,7 +369,7 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
       setState(
         () => _error = error is FormatException
             ? error.message
-            : 'Could not verify the file. Check the sender and scan again.',
+            : 'Could not verify the file. Check the QR and scan again.',
       );
       _syncCamera();
     } finally {
@@ -419,11 +383,9 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
     setState(() => _saving = true);
     try {
       await widget.session.receiveOptical(
-        widget.peer,
         file,
-        confirm: () => mounted
-            ? reviewOptical(context, widget.peer, file)
-            : Future.value(false),
+        confirm: () =>
+            mounted ? reviewOptical(context, file) : Future.value(false),
       );
       if (mounted) Navigator.pop(context);
     } catch (error) {
@@ -440,9 +402,7 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
   void _reset() {
     setState(() {
       _collector = OpticalCollector();
-      _error = widget.session.canUseOptical(widget.peer)
-          ? null
-          : 'Sender is no longer available.';
+      _error = null;
     });
     _syncCamera();
   }
@@ -456,7 +416,6 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    widget.session.removeListener(_trustChanged);
     _syncCamera();
     super.dispose();
   }
@@ -465,12 +424,15 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
   Widget build(BuildContext context) => PopScope(
     canPop: !_saving,
     child: Scaffold(
-      appBar: AppBar(title: const Text('Scan file QR')),
+      appBar: AppBar(title: const Text('Receive by QR')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Text('Sender: ${widget.peer.name}', textAlign: TextAlign.center),
+            const Text(
+              'Sender identity is not verified.',
+              textAlign: TextAlign.center,
+            ),
             if (_error case final error?) ...[
               const SizedBox(height: 16),
               Text(error, textAlign: TextAlign.center),
@@ -478,7 +440,7 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
             ] else if (_file != null) ...[
               const SizedBox(height: 16),
               const Text(
-                'File verified. Checking receive settings…',
+                'Checksum matched. Checking receive settings…',
                 textAlign: TextAlign.center,
               ),
             ] else ...[

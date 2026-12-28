@@ -167,16 +167,22 @@ class _HomeState extends State<Home> {
                 autofocus: true,
                 minLines: 3,
                 maxLines: 8,
-                decoration: const InputDecoration(hintText: 'Type or paste text'),
+                decoration: const InputDecoration(
+                  hintText: 'Type or paste text',
+                ),
                 onChanged: (input) => value = input,
                 validator: textError,
               ),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
               FilledButton(
                 onPressed: () {
-                  if (form.currentState!.validate()) Navigator.pop(context, value);
+                  if (form.currentState!.validate())
+                    Navigator.pop(context, value);
                 },
                 child: const Text('Choose device'),
               ),
@@ -206,7 +212,9 @@ class _HomeState extends State<Home> {
 
   Future<void> preview(Source source) async {
     try {
-      final text = source.kind == ContentKind.text ? await source.readText() : null;
+      final text = source.kind == ContentKind.text
+          ? await source.readText()
+          : null;
       final image = text == null ? await previewImage(source.path) : null;
       if (!mounted) return;
       await showDialog<void>(
@@ -218,7 +226,10 @@ class _HomeState extends State<Home> {
               ? SelectableText(text)
               : Image.memory(image!, fit: BoxFit.contain),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
             if (text != null)
               FilledButton(
                 onPressed: () async {
@@ -232,7 +243,8 @@ class _HomeState extends State<Home> {
         ),
       );
     } catch (_) {
-      if (mounted) model.notice('Preview supports small UTF-8 text, JPEG and PNG files.');
+      if (mounted)
+        model.notice('Preview supports small UTF-8 text, JPEG and PNG files.');
     }
   }
 
@@ -323,36 +335,12 @@ class _HomeState extends State<Home> {
   }
 
   Future<void> optical({Source? source}) async {
-    final eligible = model.peers.values.where(model.canUseOptical).toList();
-    if (eligible.isEmpty) {
-      model.notice(
-        'Pair both devices on this build to use file QR. For older pairings, remove the device on both sides and pair again.',
-      );
-      return;
-    }
-    final peer = await showDialog<Peer>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: Text(
-          source == null ? 'Choose the paired sender' : 'Choose the paired recipient',
-        ),
-        children: [
-          for (final item in eligible)
-            ListTile(
-              title: Text(item.name),
-              subtitle: Text('Key ${item.pin.substring(0, 12)}'),
-              onTap: () => Navigator.pop(context, item),
-            ),
-        ],
-      ),
-    );
-    if (!mounted || peer == null || !model.canUseOptical(peer)) return;
+    if (!model.opticalEnabled) return;
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
-        builder: (_) => source == null
-            ? OpticalScan(model, peer)
-            : OpticalSend(model, peer, source),
+        builder: (_) =>
+            source == null ? OpticalScan(model) : OpticalSend(model, source),
       ),
     );
   }
@@ -360,7 +348,8 @@ class _HomeState extends State<Home> {
   Widget peerRow(Peer peer, bool online, Source? selected) {
     final manual = model.discovery.manual.containsKey(peer.pin);
     final bluetooth = model.discovery.bluetooth[peer.pin];
-    final viaBle = bluetooth != null && model.discovery.nearby[peer.pin] == bluetooth;
+    final viaBle =
+        bluetooth != null && model.discovery.nearby[peer.pin] == bluetooth;
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       leading: CircleAvatar(
@@ -460,7 +449,7 @@ class _HomeState extends State<Home> {
             OutlinedButton.icon(
               onPressed: () => optical(source: source),
               icon: const Icon(Icons.qr_code),
-              label: const Text('Send via file QR'),
+              label: const Text('Send directly by QR'),
             ),
           if (nearby.isEmpty)
             Padding(
@@ -565,14 +554,19 @@ class _HomeState extends State<Home> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: Icon(contentIcons[item.source.kind], color: teal),
-            onTap: item.source.kind == ContentKind.file ? null : () => preview(item.source),
+            onTap: item.source.kind == ContentKind.file
+                ? null
+                : () => preview(item.source),
             title: Text(
               item.source.name,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
-            subtitle: Text(item.source.kind == ContentKind.file
-                ? fileSize(item.size) : '${fileSize(item.size)} · Preview'),
+            subtitle: Text(
+              item.source.kind == ContentKind.file
+                  ? fileSize(item.size)
+                  : '${fileSize(item.size)} · Preview',
+            ),
             trailing: IconButton(
               tooltip: 'Save a copy',
               icon: const Icon(Icons.save_alt),
@@ -646,16 +640,22 @@ class _HomeState extends State<Home> {
     return ExpansionTile(
       tilePadding: const EdgeInsets.symmetric(horizontal: 4),
       title: const Text('Nearby radios · Experimental'),
-      subtitle: Text([
-        if (radios.ble) 'Bluetooth active',
-        if (radios.direct) 'Wi-Fi Direct active',
-        if (!radios.ble && !radios.direct) 'Off',
-      ].join(' · ')),
+      subtitle: Text(
+        [
+          if (radios.ble) 'Bluetooth active',
+          if (radios.direct) 'Wi-Fi Direct active',
+          if (!radios.ble && !radios.direct) 'Off',
+        ].join(' · '),
+      ),
       children: [
-        const Text('Bluetooth: find paired devices on the same network. Advertise a local address and short key ID for two minutes.'),
+        const Text(
+          'Bluetooth: find paired devices on the same network. Advertise a local address and short key ID for two minutes.',
+        ),
         if (radios.ble)
-          TextButton(onPressed: radios.busy ? null : () => radios.command('stopBle'),
-              child: const Text('Stop Bluetooth discovery'))
+          TextButton(
+            onPressed: radios.busy ? null : () => radios.command('stopBle'),
+            child: const Text('Stop Bluetooth discovery'),
+          )
         else if (addresses.isEmpty)
           const Text('Connect to a network and refresh discovery first.')
         else
@@ -666,24 +666,40 @@ class _HomeState extends State<Home> {
               label: Text('Discover via BLE · $ip'),
             ),
         const Divider(),
-        const Text('Wi-Fi Direct: search on both phones, select the other phone on one, then approve Android’s prompt. Pairing is a separate step.'),
+        const Text(
+          'Wi-Fi Direct: search on both phones, select the other phone on one, then approve Android’s prompt. Pairing is a separate step.',
+        ),
         if (radios.status.isNotEmpty) Text(radios.status),
         if (radios.groupIp != null)
-          SelectableText('This device · ${radios.groupIp}:${model.discovery.port}'),
+          SelectableText(
+            'This device · ${radios.groupIp}:${model.discovery.port}',
+          ),
         for (final peer in radios.peers.entries)
           ListTile(
-            title: Text(peer.value.replaceAll(RegExp(r'[\x00-\x1f\u202a-\u202e\u2066-\u2069]'), ''),
-                maxLines: 1, overflow: TextOverflow.ellipsis),
+            title: Text(
+              peer.value.replaceAll(
+                RegExp(r'[\x00-\x1f\u202a-\u202e\u2066-\u2069]'),
+                '',
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             subtitle: Text(peer.key),
             trailing: const Icon(Icons.wifi),
-            onTap: radios.busy ? null : () => radios.command('connect', peer.key),
+            onTap: radios.busy
+                ? null
+                : () => radios.command('connect', peer.key),
           ),
         if (radios.groupIp == null)
-          TextButton(onPressed: radios.busy ? null : () => radios.command('direct'),
-              child: const Text('Find Wi-Fi Direct devices')),
+          TextButton(
+            onPressed: radios.busy ? null : () => radios.command('direct'),
+            child: const Text('Find Wi-Fi Direct devices'),
+          ),
         if (radios.direct)
-          TextButton(onPressed: radios.busy ? null : () => radios.command('stopDirect'),
-              child: const Text('Stop Wi-Fi Direct')),
+          TextButton(
+            onPressed: radios.busy ? null : () => radios.command('stopDirect'),
+            child: const Text('Stop Wi-Fi Direct'),
+          ),
       ],
     );
   }
@@ -789,7 +805,9 @@ class _HomeState extends State<Home> {
           SwitchListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 4),
             title: const Text('Optical file transfer · Experimental'),
-            subtitle: const Text('Looping file QR frames, up to 128 KiB.'),
+            subtitle: const Text(
+              'Direct screen-to-camera transfer; no pairing or network. Up to 128 KiB.',
+            ),
             value: model.opticalEnabled,
             onChanged: model.enableOptical,
           ),
@@ -797,7 +815,7 @@ class _HomeState extends State<Home> {
             OutlinedButton.icon(
               onPressed: optical,
               icon: const Icon(Icons.qr_code_scanner),
-              label: const Text('Scan file QR'),
+              label: const Text('Receive by QR'),
             ),
           const SizedBox(height: 12),
           for (final row in model.transfers.values) transfer(row),
@@ -938,11 +956,15 @@ class RequestPopup extends StatelessWidget {
       size: 36,
       color: teal,
     ),
-    title: Text(request.pairing ? 'Pair with $sender?' : switch (kindOf(request.label)) {
-      ContentKind.text => 'Text from $sender',
-      ContentKind.image => 'Image from $sender',
-      ContentKind.file => 'File from $sender',
-    }),
+    title: Text(
+      request.pairing
+          ? 'Pair with $sender?'
+          : switch (kindOf(request.label)) {
+              ContentKind.text => 'Text from $sender',
+              ContentKind.image => 'Image from $sender',
+              ContentKind.file => 'File from $sender',
+            },
+    ),
     content: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
