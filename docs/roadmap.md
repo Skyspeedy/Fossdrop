@@ -22,7 +22,7 @@ synthetic camera frames do not count as real phones.
 - After each milestone, report done, unfinished and **UNVERIFIED**, link the
   Android APK, give test steps, then wait before starting the next milestone.
 
-## M1: Stabilise — current milestone
+## M1: Stabilise — awaiting physical-phone testing
 
 - [x] Fix the cleanup analyzer failure and get all CI jobs green for the
   baseline `fe7552d`: [Android, Windows, Linux and native integration][baseline].
@@ -32,12 +32,9 @@ synthetic camera frames do not count as real phones.
   changes are **UNVERIFIED** on physical phones.
 - [x] Persist Android picker favourites and the last 20 picks per location,
   filter the current folder and clear history on grant removal. Bound preview
-  copies and remove temporary previews. The [first CI run][picker] built the
-  APK but failed at Dart Development Service (DDS) startup. The full AOSP
-  test and all other jobs then passed on [`bcc8e6f`][qr]. A subsequent CI run
-  showed that Flutter's test runner needs DDS for its golden-file protocol.
-  The harness keeps DDS and retries once only if it fails to start before
-  testing. Physical-phone checks: **UNVERIFIED**.
+  copies and remove temporary previews. AOSP CI passed reopening the folder,
+  checking favourites and recents and removing the grant on [`bcc8e6f`][qr].
+  Physical-phone checks: **UNVERIFIED**.
 - [x] Suspend QR rendering in the background or while paused, keep the
   five-minute expiry, and count grouped colour frames in the display estimate.
   Restart the scanner stream after activity changes, including fallback when
@@ -55,16 +52,21 @@ synthetic camera frames do not count as real phones.
   the activity during selection. Physical-phone verification is **UNVERIFIED**.
 - [x] Audit activity recreation and background receiving. Retain the service
   start result across recreation after Android has received the request, and
-  time out a missing service callback after 15 seconds. Exercise offer notification and
-  background receipt with battery saver enabled on AOSP. Vendor battery
-  policies, lock-screen behaviour and low-memory process loss on real phones
-  are **UNVERIFIED**.
+  time out a missing service callback after 15 seconds. [AOSP CI][m1] passed
+  picker recreation, offer notification, decline and background receipt with
+  battery saver enabled for the transfers. A mocked startup restriction test
+  passed. Recreation during service startup, vendor battery policies, lock-screen
+  behaviour and low-memory process loss on real phones are **UNVERIFIED**.
 - [x] Limit image preview memory with scaled JPEG decoding, a lower PNG pixel
   cap and one preview at a time; release the thumbnail when the dialog closes.
   [CI `5bc5e98`][preview] passed JPEG sizing, PNG limits and original-byte
   checks. Physical-phone memory checks: **UNVERIFIED**.
 - [ ] Run the physical-phone checklist below. **UNVERIFIED**.
-- [ ] Confirm all jobs green on the final M1 commit and link its APK.
+- [x] Final M1 app build `4ec76fd`: [Android, Windows, Linux and native
+  integration all passed][m1]. [Download the verified Android CI artifact][apk]
+  and extract `app-debug.apk` (expires 11 January 2027). Both phones should
+  use this build. CI uses a disposable debug signing key; save any needed
+  files outside the app before uninstalling an older build.
 
 ### M1 physical-phone checklist
 
@@ -78,7 +80,9 @@ synthetic camera frames do not count as real phones.
    missed offers or crashes. Force-stop and reboot require opening the app again.
 3. Add a folder to the built-in picker. Try search, sort, details, preview,
    favourites, recents and selecting several files. Reopen the app and confirm
-   what persists. Send a selection larger than eight files and verify every file.
+   what persists. Open and close several large JPEG previews; try a PNG over
+   8 MP and confirm it can still be sent. Send a selection larger than eight
+   files and verify every file.
 4. With no pairing or network, follow the [QR benchmark](qr-benchmark.md) for
    both modes. Switch away from the scanner and back mid-scan, then verify the
    saved bytes, completion rate and verified throughput.
@@ -148,6 +152,7 @@ repository yet; locate it before choosing the format or migration strategy.
 
 [baseline]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52203382457
 [batch]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52206850750
-[picker]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52207390584
 [qr]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52210965300
 [preview]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52237193808
+[m1]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52275789644
+[apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52275789644/artifacts/18042546975
