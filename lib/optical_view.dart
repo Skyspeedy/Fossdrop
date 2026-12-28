@@ -22,21 +22,25 @@ class OpticalSend extends StatefulWidget {
 class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
   OpticalStream? _stream;
   Timer? _timer;
+  Timer? _expiry;
   Uint8List? _modules;
   String? _message;
-  int _next = 0, _shown = 0;
+  int _next = 0, _shown = 0, _generation = 0;
   bool _colour = false, _busy = false, _paused = false, _visible = true;
   int _cadenceMs = 200;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
+    final binding = WidgetsBinding.instance;
+    _visible = binding.lifecycleState == AppLifecycleState.resumed;
+    binding.addObserver(this);
     unawaited(_prepare());
   }
 
   void _stop(String message) {
     _timer?.cancel();
+    _expiry?.cancel();
     setState(() {
       _message = message;
       _modules = null;
@@ -53,8 +57,9 @@ class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
       );
       if (!mounted) return;
       _stream = stream;
-      _restartTimer();
-      await _advance();
+      _expiry = Timer(stream.expires.difference(DateTime.now()), _expire);
+      setState(() {});
+      _syncDisplay();
     } on FormatException catch (error) {
       if (mounted) _stop(error.message);
     } catch (_) {
@@ -63,15 +68,26 @@ class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
     }
   }
 
-  void _restartTimer() {
+  void _expire() => _stop('Display expired. Close and start again.');
+
+  void _syncDisplay({bool immediate = true}) {
     _timer?.cancel();
+    final stream = _stream;
+    if (stream == null) return;
+    if (!DateTime.now().isBefore(stream.expires)) {
+      _expire();
+      return;
+    }
+    if (!_visible || _paused) return;
     _timer = Timer.periodic(
       Duration(milliseconds: _cadenceMs),
       (_) => unawaited(_advance()),
     );
+    if (immediate) unawaited(_advance());
   }
 
-  String _estimatePass(int frames) {
+  String _estimatePass(int blocks) {
+    final frames = _colour ? (blocks + 2) ~/ 3 : blocks;
     final seconds = (frames * _cadenceMs / 1000).ceil();
     final minutes = seconds ~/ 60;
     final remainder = seconds % 60;
@@ -81,12 +97,13 @@ class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
   Future<void> _advance() async {
     final stream = _stream;
     if (stream == null) return;
-    if (DateTime.now().isAfter(stream.expires)) {
-      _stop('Display expired. Close and start again.');
+    if (!DateTime.now().isBefore(stream.expires)) {
+      _expire();
       return;
     }
     if (_busy || _paused || !_visible) return;
     _busy = true;
+    final token = _generation;
     final colour = _colour;
     final first = _next;
     final frames = [
@@ -97,10 +114,8 @@ class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
       final modules = await renderOpticalFrame(frames);
       if (!mounted ||
           _stream != stream ||
-          colour != _colour ||
-          !_visible ||
-          _paused ||
-          DateTime.now().isAfter(stream.expires)) {
+          token != _generation ||
+          !DateTime.now().isBefore(stream.expires)) {
         return;
       }
       setState(() {
@@ -111,7 +126,9 @@ class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
         _modules = modules;
       });
     } catch (_) {
-      if (mounted) _stop('Could not render the optical frame.');
+      if (mounted && _stream == stream && token == _generation) {
+        _stop('Could not render the optical frame.');
+      }
     } finally {
       _busy = false;
     }
@@ -119,16 +136,21 @@ class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final visible = state == AppLifecycleState.resumed;
+    if (visible == _visible) return;
     setState(() {
-      _visible = state == AppLifecycleState.resumed;
+      _visible = visible;
+      _generation++;
       if (!_visible) _modules = null;
     });
+    _syncDisplay();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _expiry?.cancel();
     super.dispose();
   }
 
@@ -158,11 +180,15 @@ class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
                   value: _colour,
                   onChanged: _stream == null
                       ? null
-                      : (value) => setState(() {
-                          _colour = value;
-                          _modules = null;
-                          _next = 0;
-                        }),
+                      : (value) {
+                          setState(() {
+                            _colour = value;
+                            _modules = null;
+                            _next = 0;
+                            _generation++;
+                          });
+                          _syncDisplay();
+                        },
                 ),
                 DropdownButtonFormField<int>(
                   key: ValueKey(_cadenceMs),
@@ -187,7 +213,7 @@ class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
                       : (value) {
                           if (value == null) return;
                           setState(() => _cadenceMs = value);
-                          _restartTimer();
+                          _syncDisplay(immediate: false);
                         },
                 ),
                 RepaintBoundary(
@@ -195,7 +221,11 @@ class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
                     aspectRatio: 1,
                     child: _modules != null
                         ? CustomPaint(painter: _Modules(_modules!))
-                        : const Center(child: Text('Preparing frames…')),
+                        : Center(
+                            child: Text(
+                              _paused ? 'Display paused' : 'Preparing frames…',
+                            ),
+                          ),
                   ),
                 ),
                 if (_stream != null && _modules != null)
@@ -214,7 +244,14 @@ class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
                 children: [
                   if (_stream != null)
                     TextButton(
-                      onPressed: () => setState(() => _paused = !_paused),
+                      onPressed: () {
+                        setState(() {
+                          _paused = !_paused;
+                          _generation++;
+                          if (_paused) _modules = null;
+                        });
+                        _syncDisplay();
+                      },
                       child: Text(_paused ? 'Resume display' : 'Pause display'),
                     ),
                   TextButton(
@@ -316,7 +353,9 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
+    final binding = WidgetsBinding.instance;
+    _visible = binding.lifecycleState == AppLifecycleState.resumed;
+    binding.addObserver(this);
     _syncCamera();
   }
 
@@ -326,6 +365,7 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
       if (token != _generation) return;
       final previous = _camera;
       _camera = null;
+      _cameraResolution = null;
       if (mounted && previous != null) setState(() {});
       CameraController? next;
       try {
@@ -359,11 +399,21 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
           );
           try {
             await candidate.initialize();
+            if (token != _generation || !mounted) {
+              next = candidate; // Released by the finally block.
+              return;
+            }
+            await candidate.startImageStream(
+              (image) => unawaited(_scan(image, token)),
+            );
             next = candidate;
             break;
           } catch (error) {
             lastError = error;
             await candidate.dispose();
+            if (token != _generation || !mounted) return;
+            if (error is CameraException && error.code == 'CameraAccessDenied')
+              rethrow;
           }
         }
         if (next == null)
@@ -373,8 +423,6 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
         if (size != null) {
           _cameraResolution = '${size.width.round()} × ${size.height.round()}';
         }
-        await next.startImageStream((image) => unawaited(_scan(image, token)));
-        if (token != _generation || !mounted) return;
         final active = next;
         setState(() => _camera = active);
         next = null;
@@ -397,6 +445,7 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
     if (!mounted ||
         token != _generation ||
         !_visible ||
+        _camera == null ||
         _decoding ||
         _file != null ||
         _error != null ||
@@ -407,33 +456,45 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
     try {
       final colour = _colour;
       final collector = _collector;
-      final width = image.width, height = image.height;
-      final planes = <OpticalPlane>[
-        for (final plane in (colour ? image.planes : image.planes.take(1)))
-          (
-            bytes: plane.bytes,
-            row: plane.bytesPerRow,
-            pixel: plane.bytesPerPixel ?? 1,
-          ),
-      ];
-      final packets = await readOpticalFrame(width, height, planes, colour);
-      final elapsed = _interval.elapsedMilliseconds;
-      _decodeAverageMs = _decodeAverageMs == null
-          ? elapsed.toDouble()
-          : (_decodeAverageMs! * .75 + elapsed * .25);
-      _profileSamples++;
-      if (!mounted || token != _generation || collector != _collector) return;
       final before = collector.done;
-      for (final packet in packets) {
-        if (collector.add(packet)) {
-          final file = await collector.open();
-          if (!mounted || token != _generation || collector != _collector)
-            return;
-          setState(() => _file = file);
-          _syncCamera();
-          await _save();
+      if (collector.total == 0 || before < collector.total) {
+        final planes = <OpticalPlane>[
+          for (final plane in (colour ? image.planes : image.planes.take(1)))
+            (
+              bytes: plane.bytes,
+              row: plane.bytesPerRow,
+              pixel: plane.bytesPerPixel ?? 1,
+            ),
+        ];
+        final packets = await readOpticalFrame(
+          image.width,
+          image.height,
+          planes,
+          colour,
+        );
+        if (!mounted ||
+            token != _generation ||
+            collector != _collector ||
+            colour != _colour)
           return;
+        final elapsed = _interval.elapsedMilliseconds;
+        _decodeAverageMs = _decodeAverageMs == null
+            ? elapsed.toDouble()
+            : (_decodeAverageMs! * .75 + elapsed * .25);
+        _profileSamples++;
+        for (final packet in packets) {
+          if (collector.add(packet)) break;
         }
+      }
+      // Recheck completed data after a pause during verification; duplicates
+      // cannot trigger completion a second time.
+      if (collector.total > 0 && collector.done == collector.total) {
+        final file = await collector.open();
+        if (!mounted || token != _generation || collector != _collector) return;
+        setState(() => _file = file);
+        _syncCamera();
+        await _save();
+        return;
       }
       if (before != collector.done || _profileSamples == 5) setState(() {});
     } catch (error) {
@@ -487,13 +548,22 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
     setState(() {
       _collector = OpticalCollector();
       _error = null;
+      _resetProfile();
     });
     _syncCamera();
   }
 
+  void _resetProfile() {
+    _profileSamples = 0;
+    _decodeAverageMs = null;
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _visible = state == AppLifecycleState.resumed;
+    final visible = state == AppLifecycleState.resumed;
+    if (_visible == visible) return;
+    _visible = visible;
+    if (!visible) _resetProfile();
     _syncCamera();
   }
 
@@ -531,7 +601,10 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
               SwitchListTile(
                 title: const Text('Multicolour'),
                 value: _colour,
-                onChanged: (value) => setState(() => _colour = value),
+                onChanged: (value) => setState(() {
+                  _colour = value;
+                  _resetProfile();
+                }),
               ),
               if (_speedRecommendation case final recommendation?)
                 Card(

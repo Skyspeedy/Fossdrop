@@ -88,7 +88,7 @@ void main() {
             for (var k = 0; k < stride; k++)
               stream.frame((i + k) % stream.count),
           ];
-          final modules = opticalModules(packets);
+          final modules = await renderOpticalFrame(packets);
           const side = 77,
               scale = 6,
               quiet = 4,
@@ -115,7 +115,7 @@ void main() {
               }
             }
           }
-          final decoded = decodeOpticalImage(size, size, [
+          final decoded = await readOpticalFrame(size, size, [
             (bytes: luma, row: row, pixel: 1),
             (bytes: cb, row: chromaRow, pixel: 2),
             (bytes: cr, row: chromaRow, pixel: 2),

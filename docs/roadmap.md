@@ -33,10 +33,15 @@ synthetic camera frames do not count as real phones.
 - [x] Persist Android picker favourites and the last 20 picks per location,
   filter the current folder and clear history on grant removal. Bound preview
   copies and remove temporary previews. Physical-phone checks: **UNVERIFIED**.
-- [ ] Complete QR lifecycle and display-time cleanup.
+- [x] Suspend QR rendering in the background or while paused, keep the
+  five-minute expiry, and count grouped colour frames in the display estimate.
+  Restart the scanner stream after activity changes, including fallback when
+  a camera resolution cannot stream. All three standalone synthetic pipeline
+  tests passed, including render and decode workers. Real-camera checks:
+  **UNVERIFIED**.
 - [x] Send multi-file selections one at a time to stay within the native
-  concurrent-job limit; add a ten-file native integration check. Physical-phone
-  verification is **UNVERIFIED**.
+  concurrent-job limit. The ten-file native integration check and all platform
+  jobs passed on [`8a98b3a`][batch]. Physical-phone verification is **UNVERIFIED**.
 - [x] Stream IP transfers and Android picker copies using bounded 256 KiB
   buffers; CI exercises IP transfer and the Android picker. Physical-phone
   verification for this build is **UNVERIFIED**.
@@ -131,3 +136,4 @@ repository yet; locate it before choosing the format or migration strategy.
 - [ ] Group swarm: approved receivers share verified chunks with each other.
 
 [baseline]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52203382457
+[batch]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52206850750
