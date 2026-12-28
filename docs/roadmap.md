@@ -32,7 +32,10 @@ synthetic camera frames do not count as real phones.
   changes are **UNVERIFIED** on physical phones.
 - [x] Persist Android picker favourites and the last 20 picks per location,
   filter the current folder and clear history on grant removal. Bound preview
-  copies and remove temporary previews. Physical-phone checks: **UNVERIFIED**.
+  copies and remove temporary previews. The [first CI run][picker] built the
+  APK but stalled at Dart Development Service startup before the AOSP test;
+  the harness now connects to the VM service directly. Physical-phone checks:
+  **UNVERIFIED**.
 - [x] Suspend QR rendering in the background or while paused, keep the
   five-minute expiry, and count grouped colour frames in the display estimate.
   Restart the scanner stream after activity changes, including fallback when
@@ -137,3 +140,4 @@ repository yet; locate it before choosing the format or migration strategy.
 
 [baseline]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52203382457
 [batch]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52206850750
+[picker]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52207390584

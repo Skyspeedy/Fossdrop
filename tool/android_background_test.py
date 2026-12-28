@@ -132,7 +132,9 @@ def run():
         try:
             adb('shell', 'mkdir', '-p', DOCUMENTS)
             adb('shell', f"printf 'FossDrop picker fixture\\n' > {DOCUMENTS}/{FILENAME}")
-            with subprocess.Popen(['flutter', 'test', '--no-pub', '-d', os.environ['ANDROID_SERIAL'],
+            # Use the VM service directly: DDS startup can fail before the test runs.
+            with subprocess.Popen(['flutter', 'test', '--no-pub', '--no-dds',
+                                   '--reporter', 'expanded', '-d', os.environ['ANDROID_SERIAL'],
                                    '--dart-define=FOSSDROP_ADB_TEST=true',
                                    'integration_test/sharing_test.dart']) as test:
                 try:
@@ -157,11 +159,13 @@ def run():
                     if test.poll() is None:
                         test.terminate()
         finally:
-            adb('reverse', '--remove', PORT)
-            if original_font == 'null':
-                adb('shell', 'settings', 'delete', 'secure', FONT)
-            else:
-                adb('shell', 'settings', 'put', 'secure', FONT, original_font)
+            for args in [('reverse', '--remove', PORT),
+                         ('shell', 'settings', 'delete', 'secure', FONT) if original_font == 'null'
+                         else ('shell', 'settings', 'put', 'secure', FONT, original_font)]:
+                try:
+                    adb(*args)
+                except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+                    print(f'Emulator cleanup failed: {error}', flush=True)
 
 
 if __name__ == '__main__':
