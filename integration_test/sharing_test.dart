@@ -420,7 +420,7 @@ void main() {
       await until(() => folder.evaluate().isNotEmpty, 'back to locations');
       await tapVisible(find.byTooltip('Remove folder access'));
       await until(() => folder.evaluate().isEmpty, 'remove folder grant');
-      await android('storage');
+      expect(await platform.invokeMethod<bool>('storageAccess'), isTrue);
       await tapVisible(find.text('Internal storage'));
       await until(() => folder.evaluate().isNotEmpty, 'browse shared storage');
       await tapVisible(folder);

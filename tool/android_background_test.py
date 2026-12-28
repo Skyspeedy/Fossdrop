@@ -124,9 +124,6 @@ def check(stage):
         open_fixture(allow_restored_folder=True)
         tap_document('Use this folder')
         tap_document('Allow')
-    elif stage == 'storage':
-        # CI only: exercise the allowed state after testing folder-only access.
-        adb('shell', 'appops', 'set', '--uid', PACKAGE, 'MANAGE_EXTERNAL_STORAGE', 'allow')
     elif stage == 'home':
         notifications({1})
         battery_saver()
@@ -147,12 +144,16 @@ def exercise(server, log):
                            '-d', os.environ['ANDROID_SERIAL'], '--dart-define=FOSSDROP_ADB_TEST=true',
                            'integration_test/sharing_test.dart'], stdout=log, stderr=subprocess.STDOUT) as test:
         try:
-            for stage in ('share', 'pick', 'folder', 'storage', 'home', 'offer', 'received', 'disabled'):
+            for stage in ('share', 'pick', 'folder', 'home', 'offer', 'received', 'disabled'):
+                print(f'Waiting for Android stage: {stage}', flush=True)
+                deadline = time.monotonic() + (360 if stage == 'share' else 120)
                 while True:
                     try:
                         connection, _ = server.accept()
                         break
                     except TimeoutError:
+                        if time.monotonic() > deadline:
+                            raise TimeoutError('Flutter did not reach ' + stage)
                         if test.poll() is not None:
                             if stage == 'share' and test.returncode != 0:
                                 log.seek(0)
@@ -189,6 +190,9 @@ def run():
         adb('reverse', PORT, PORT)
         original_font = adb('shell', 'settings', 'get', 'secure', FONT)
         try:
+            # Changing this app op can restart the app. Set it before launching
+            # Flutter, while the installed test package is still stopped.
+            adb('shell', 'appops', 'set', '--uid', PACKAGE, 'MANAGE_EXTERNAL_STORAGE', 'allow')
             adb('shell', 'mkdir', '-p', DOCUMENTS)
             adb('shell', f"printf 'FossDrop picker fixture\\n' > {DOCUMENTS}/{FILENAME}")
             with tempfile.TemporaryFile(mode='w+', encoding='utf-8', errors='replace') as log:
