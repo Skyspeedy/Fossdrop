@@ -3,6 +3,7 @@ import os
 import re
 import socket
 import subprocess
+import tempfile
 import time
 import xml.etree.ElementTree as ET
 
@@ -124,6 +125,47 @@ def check(stage):
         notifications({3})
 
 
+def exercise(server, log):
+    with subprocess.Popen(['flutter', 'test', '--no-pub', '--reporter', 'expanded',
+                           '-d', os.environ['ANDROID_SERIAL'], '--dart-define=FOSSDROP_ADB_TEST=true',
+                           'integration_test/sharing_test.dart'], stdout=log, stderr=subprocess.STDOUT) as test:
+        try:
+            for stage in ('share', 'pick', 'folder', 'home', 'offer', 'received', 'disabled'):
+                while True:
+                    try:
+                        connection, _ = server.accept()
+                        break
+                    except TimeoutError:
+                        if test.poll() is not None:
+                            if stage == 'share' and test.returncode != 0:
+                                log.seek(0)
+                                # Retry once only if Flutter's debugger could not
+                                # attach. A test failure is never retried here.
+                                if 'Failed to start Dart Development Service' in log.read():
+                                    return False
+                            raise RuntimeError('Flutter exited before ' + stage)
+                with connection:
+                    connection.settimeout(10)
+                    with connection.makefile('r') as stream:
+                        if stream.readline(64).strip() != stage:
+                            raise AssertionError('Expected stage ' + stage)
+                    check(stage)
+                    connection.sendall(b'ok')
+            if test.wait(timeout=90) != 0:
+                raise RuntimeError('Flutter integration test failed')
+            return True
+        finally:
+            if test.poll() is None:
+                test.terminate()
+                try:
+                    test.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    test.kill()
+                    test.wait()
+            log.seek(0)
+            print(log.read(), end='', flush=True)
+
+
 def run():
     with socket.create_server(('127.0.0.1', 48131)) as server:
         server.settimeout(2)
@@ -132,32 +174,15 @@ def run():
         try:
             adb('shell', 'mkdir', '-p', DOCUMENTS)
             adb('shell', f"printf 'FossDrop picker fixture\\n' > {DOCUMENTS}/{FILENAME}")
-            # Use the VM service directly: DDS startup can fail before the test runs.
-            with subprocess.Popen(['flutter', 'test', '--no-pub', '--no-dds',
-                                   '--reporter', 'expanded', '-d', os.environ['ANDROID_SERIAL'],
-                                   '--dart-define=FOSSDROP_ADB_TEST=true',
-                                   'integration_test/sharing_test.dart']) as test:
-                try:
-                    for stage in ('share', 'pick', 'folder', 'home', 'offer', 'received', 'disabled'):
-                        while True:
-                            try:
-                                connection, _ = server.accept()
-                                break
-                            except TimeoutError:
-                                if test.poll() is not None:
-                                    raise RuntimeError('Flutter exited before ' + stage)
-                        with connection:
-                            connection.settimeout(10)
-                            with connection.makefile('r') as stream:
-                                if stream.readline(64).strip() != stage:
-                                    raise AssertionError('Expected stage ' + stage)
-                            check(stage)
-                            connection.sendall(b'ok')
-                    if test.wait(timeout=90) != 0:
-                        raise RuntimeError('Flutter integration test failed')
-                finally:
-                    if test.poll() is None:
-                        test.terminate()
+            with tempfile.TemporaryFile(mode='w+', encoding='utf-8', errors='replace') as log:
+                if exercise(server, log):
+                    return
+            print('DDS failed before the first stage; restarting the test app once', flush=True)
+            adb('shell', 'am', 'force-stop', PACKAGE)
+            adb('reverse', PORT, PORT)
+            with tempfile.TemporaryFile(mode='w+', encoding='utf-8', errors='replace') as log:
+                if not exercise(server, log):
+                    raise RuntimeError('Flutter DDS failed to start twice')
         finally:
             for args in [('reverse', '--remove', PORT),
                          ('shell', 'settings', 'delete', 'secure', FONT) if original_font == 'null'
