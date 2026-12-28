@@ -1,0 +1,129 @@
+# FossDrop master plan
+
+Start every session by reading this page. Work through one milestone at a time;
+skip anything already done and verified. Check off completed implementation with
+its evidence, and keep physical-phone verification separate. **UNVERIFIED**
+means no physical-phone result is recorded for the change; CI, emulators and
+synthetic camera frames do not count as real phones.
+
+## Rules
+
+- Keep FossDrop open source and local-first: no server infrastructure, accounts,
+  analytics, Firebase or Google Play services.
+- Keep the AirDrop-style flow: pick → choose device → send. No chat.
+- Commit and push after each working step. Keep session exports and secrets out
+  of Git. Never delete or disable tests. Stop after three failed fixes of the
+  same error.
+- Mark anything not tested on real phones **UNVERIFIED**. Check upstream licences
+  before reusing code; no AGPL code.
+- Do not publish a GitHub Release without owner approval.
+- Ask before using Shizuku or root, and only if a listed feature genuinely needs
+  it. Keep it optional.
+- After each milestone, report done, unfinished and **UNVERIFIED**, link the
+  Android APK, give test steps, then wait before starting the next milestone.
+
+## M1: Stabilise — current milestone
+
+- [x] Fix the cleanup analyzer failure and get all CI jobs green for the
+  baseline `fe7552d`: [Android, Windows, Linux and native integration][baseline].
+- [x] Land the existing file browser and direct QR cleanup (`fe7552d`): Android
+  SAF browsing, details and preview, multi-select, QR display pacing and scanner
+  profiling. CI builds/install checks and synthetic QR tests passed. These
+  changes are **UNVERIFIED** on physical phones.
+- [ ] Finish the cleanup gaps in the file manager and QR flow. Persistent
+  favourites and picker recents are still missing. Exercise multi-file sending,
+  including selections larger than the native concurrent-job limit.
+- [x] Stream IP transfers and Android picker copies using bounded 256 KiB
+  buffers; CI exercises IP transfer and the Android picker. Physical-phone
+  verification for this build is **UNVERIFIED**.
+- [x] Recover a system picker result across activity recreation with the
+  retained Flutter engine; the AOSP integration test intentionally recreates
+  the activity during selection. Physical-phone verification is **UNVERIFIED**.
+- [ ] Reduce crashes and interruptions on budget phones: audit memory spikes,
+  activity recreation and background receiving under battery restrictions.
+  Receiving already uses an opt-in foreground service and respects Android's
+  force-stop and reboot behaviour.
+- [ ] Run the physical-phone checklist below. **UNVERIFIED**.
+- [ ] Confirm all jobs green on the final M1 commit and link its APK.
+
+### M1 physical-phone checklist
+
+1. Install the Android CI APK on two phones, including a low-RAM phone. Pair
+   over LAN. Transfer a large file in both directions, interrupt and resume,
+   and compare the saved file's SHA-256 with the original.
+2. Enable background receiving and test Home, Recents, lock/unlock and battery
+   saver. Test declining and accepting an offer, switching back during a
+   transfer, activity recreation while Android's picker is open, and reopening
+   after process loss. Record device, Android version, battery settings and any
+   missed offers or crashes. Force-stop and reboot require opening the app again.
+3. Add a folder to the built-in picker. Try search, sort, details, preview,
+   favourites, recents and selecting several files. Reopen the app and confirm
+   what persists. Send a selection larger than eight files and verify every file.
+4. With no pairing or network, follow the [QR benchmark](qr-benchmark.md) for
+   both modes. Switch away from the scanner and back mid-scan, then verify the
+   saved bytes, completion rate and verified throughput.
+
+## M2: Core experience
+
+- [x] Implement files, text and images with receive prompts. CI covers basic
+  transfers and text staging; the current experience is **UNVERIFIED** on
+  physical phones.
+- [x] Implement background receiving and Android share-sheet sending. AOSP CI
+  exercises the foreground service, notifications and a share intent. Closed
+  here means the UI is away, or the desktop window is in the tray; physical
+  Android lock screen, battery policy and share-sheet behaviour are **UNVERIFIED**.
+- [x] Implement built-in browsing, folder search, sorting, details, preview,
+  multi-select and sharing. Physical-phone behaviour is **UNVERIFIED**; see the
+  remaining cleanup work in M1.
+- [ ] Verify favourites and recents in the built-in picker (M1 cleanup).
+- [ ] Add rename, copy, move and delete with confirmation to the file manager.
+- [x] Implement direct file QR without pairing or connection, separate from the
+  pairing QR. Automated reconstruction tests pass; physical-camera transfer is
+  **UNVERIFIED**.
+
+## M3: Shared transfer format
+
+Use the feasibility report when planning M3. No copy is tracked in this
+repository yet; locate it before choosing the format or migration strategy.
+
+- [ ] Versioned manifest with file size, whole-file SHA-256, chunk boundaries
+  and per-chunk hashes.
+- [ ] Shared resume across LAN, Wi-Fi Direct and QR.
+- [ ] Automatic zstd: sample first; skip if the saving is under 10% or if it is
+  slower; cap decompressed size and interoperate with older versions.
+
+## M4: Wi-Fi Direct and delta
+
+- [x] Baseline Android Wi-Fi Direct discovery, group formation and LAN/manual
+  routing exist. Actual Wi-Fi Direct transfer is **UNVERIFIED** on phones.
+- [ ] Offer Wi-Fi Direct via QR, handle permissions and fall back when needed.
+- [ ] Delta updates using fixed chunks; verify reconstructed results.
+
+## M5: Colour QR — experimental, off by default
+
+- [x] Baseline opt-in black-and-white and eight-colour QR carousel exists.
+  Synthetic frames reconstruct; performance and reliability are **UNVERIFIED**.
+- [ ] Evaluate libcimbar and Wirehair and re-check their licences before reuse.
+  Use fountain codes.
+- [ ] Support black-and-white, four and eight colours in the new design.
+- [ ] Exchange screen/camera capabilities using a small receiver QR. Tune by
+  verified KB/s rather than device model lists.
+- [ ] Add optional feedback by screen code or sound and manual faster/slower
+  controls. Keep one-way transfer working.
+- [ ] Add full-screen display, high brightness, locked focus and exposure, and
+  multithreaded decoding.
+- [ ] Show speed and time remaining; warn about flashing.
+
+## M6: Research only — report before building
+
+- [ ] Research two simultaneous codes, front-camera two-way feedback and
+  reducing density only in glare-affected areas.
+- [ ] Research NFC tap-to-pair.
+
+## M7: Owner approval required before work starts
+
+- [ ] Send later: queue until the device appears.
+- [ ] QR broadcast: one screen, several scanners.
+- [ ] Group swarm: approved receivers share verified chunks with each other.
+
+[baseline]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52203382457

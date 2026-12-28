@@ -8,6 +8,7 @@ Choose a file, image or text, choose a paired device, and send on your LAN. No a
 relay, Internet connection or Google Play Services are needed to share. Pairing
 uses EC-JPAKE and confirmation on both devices; transfers use pinned mutual TLS
 and SHA-256. See [architecture and trust boundaries](docs/architecture.md).
+See the [roadmap](docs/roadmap.md) for milestones and verification status.
 
 Phase 1 was approved after two physical Android phones successfully paired,
 transferred files both ways, declined a file and restarted. Those results are

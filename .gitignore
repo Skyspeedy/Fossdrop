@@ -16,6 +16,7 @@ coverage/
 *.mobileprovision
 .env*
 secrets/
+/session-*.md
 android/openssl/
 android/app/.cxx/
 .metadata
