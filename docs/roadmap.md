@@ -87,7 +87,7 @@ synthetic camera frames do not count as real phones.
    both modes. Switch away from the scanner and back mid-scan, then verify the
    saved bytes, completion rate and verified throughput.
 
-## M2: Core experience — current milestone
+## M2: Core experience — awaiting physical-phone testing
 
 - [x] Implement files, text and images with receive prompts. CI covers basic
   transfers and text staging; the current experience is **UNVERIFIED** on
@@ -113,6 +113,29 @@ synthetic camera frames do not count as real phones.
 - [x] Implement direct file QR without pairing or connection, separate from the
   pairing QR. Automated reconstruction tests pass; physical-camera transfer is
   **UNVERIFIED**.
+- [x] M2 app build `c4ecb23`: [all four CI jobs passed][m2]. AOSP verified
+  edits in both a document tree and direct storage, and checked that preview
+  preserved the original. Direct access was enabled by the emulator harness.
+  [Download the Android artifact][m2apk] and extract `app-debug.apk` (expires
+  11 January 2027). See [install notes](../README.md#051-test-builds) before
+  replacing a previously installed debug build.
+- [ ] Run the M2 physical-phone checklist. **UNVERIFIED**.
+
+### M2 physical-phone checklist
+
+1. On Android, open **Files** below **Send**. Try **Add location** without
+   all-files access. On Android 11+, also try **Internal storage**, first
+   declining access, then allowing it in Settings. Check both after restart.
+2. In a test folder with a subfolder, use **⋮** on a disposable file. Copy it
+   to the subfolder. Try the same copy again and confirm the existing file
+   remains intact. Rename the copy and move it back. Compare the bytes with
+   the original. Cancel **Delete**, then confirm it for the copy only.
+3. Check search, sorting, favourites, recents, preview and multi-select. Send
+   to a paired phone. Try an image from Android's share sheet and text from
+   FossDrop. Decline one offer and accept another with the receiver away.
+4. Test direct file QR offline with two unpaired phones using the
+   [camera checklist](qr-benchmark.md). Record phone models, Android versions,
+   permission choices, results and failures, including outstanding M1 checks.
 
 ## M3: Shared transfer format
 
@@ -166,3 +189,5 @@ repository yet; locate it before choosing the format or migration strategy.
 [m1]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52275789644
 [apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52275789644/artifacts/18042546975
 [files]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52322162545
+[m2]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52349062151
+[m2apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52349062151/artifacts/18072612731
