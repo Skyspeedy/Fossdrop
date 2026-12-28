@@ -50,6 +50,10 @@ class MainActivity : FlutterActivity() {
                 result.success(SharedStorage.allowed())
                 return@setMethodCallHandler
             }
+            if (call.method == "browserSort" || call.method == "saveBrowserSort") {
+                FileAccess.sortOrder(call.argument("order"), result)
+                return@setMethodCallHandler
+            }
             if (call.method == "editFile") {
                 FileAccess.edit(call, result)
                 return@setMethodCallHandler

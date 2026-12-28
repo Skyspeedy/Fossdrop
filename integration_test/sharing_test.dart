@@ -369,7 +369,7 @@ void main() {
         );
       }
 
-      Future<void> checkSortOrders() async {
+      Future<void> checkSortOrders({bool reopened = false}) async {
         await tapVisible(find.text('SortFixtures'));
         const a = 'alpha.txt', m = 'middle.txt', z = 'zulu.txt';
         await until(
@@ -387,14 +387,14 @@ void main() {
           }
         }
 
-        expectOrder([a, m, z]);
-        for (final (label, names) in const [
+        expectOrder(reopened ? [a, z, m] : [a, m, z]);
+        for (final (label, names) in [
           ('Name: Z–A', [z, m, a]),
           ('Newest first', [m, a, z]),
           ('Oldest first', [z, a, m]),
           ('Smallest first', [m, z, a]),
-          ('Largest first', [a, z, m]),
           ('Name: A–Z', [a, m, z]),
+          if (!reopened) ('Largest first', [a, z, m]),
         ]) {
           await tapVisible(find.byTooltip('Sort by'));
           await tester.pumpAndSettle();
@@ -408,7 +408,7 @@ void main() {
           'return from sort fixtures',
         );
         debugPrint(
-          'Android verified file sort menu: name, last modified and size',
+          'Android verified file sort menu: name, last modified and size${reopened ? ' (restored after reopening)' : ''}',
         );
       }
 
@@ -565,7 +565,7 @@ void main() {
         () => find.text(fixtureName).evaluate().isNotEmpty,
         'direct listing',
       );
-      await checkSortOrders();
+      await checkSortOrders(reopened: true);
       await exerciseEdits('shared:primary', '000FossDropFixture');
       await tapVisible(find.byType(PopupMenuButton<String>));
       await tester.pumpAndSettle();

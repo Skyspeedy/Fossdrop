@@ -93,6 +93,18 @@ internal object FileAccess {
     // listing so revoked, moved or deleted documents cannot be reopened here.
     private val history get() = app.getSharedPreferences("browser", Context.MODE_PRIVATE)
 
+    fun sortOrder(order: String?, result: MethodChannel.Result) {
+        worker.execute {
+            try {
+                if (order != null) check(history.edit().putString("sortOrder", order).commit())
+                val saved = history.getString("sortOrder", null)
+                main.post { result.success(saved) }
+            } catch (_: Exception) {
+                main.post { result.error("sort", "Could not load or save sort order", null) }
+            }
+        }
+    }
+
     private fun recents(tree: Uri): MutableList<String> {
         val ids = try {
             JSONArray(history.getString("recent:$tree", "[]") ?: "[]")

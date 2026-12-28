@@ -111,9 +111,9 @@ synthetic camera frames do not count as real phones.
   original bytes, destination contents, cancellation and confirmation.
   Physical-phone behaviour is **UNVERIFIED**.
 - [x] Add name, last-modified date (newest/oldest) and size (smallest/largest)
-  to the Android folder toolbar. The AOSP integration test exercises the sort
-  menu in both Internal storage and a granted folder. Physical-phone behaviour
-  is **UNVERIFIED**.
+  to the Android folder toolbar. Save the last choice locally as the default.
+  The AOSP integration test checks both storage modes and restoring the choice
+  after reopening the browser. Physical-phone behaviour is **UNVERIFIED**.
 - [x] Implement direct file QR without pairing or connection, separate from the
   pairing QR. Automated reconstruction tests pass; physical-camera transfer is
   **UNVERIFIED**.
@@ -135,7 +135,8 @@ synthetic camera frames do not count as real phones.
    remains intact. Rename the copy and move it back. Compare the bytes with
    the original. Cancel **Delete**, then confirm it for the copy only.
 3. Check search, favourites, recents, preview and multi-select. In both storage
-   modes, use **Sort by** on files of different sizes and last-modified dates.
+   modes, use **Sort by** on files of different sizes and last-modified dates;
+   reopen Files and restart the app to check that the choice is remembered.
    Send to a paired phone. Try an image from Android's share sheet and text
    from FossDrop. Decline one offer and accept another with the receiver away.
 4. Test direct file QR offline with two unpaired phones using the

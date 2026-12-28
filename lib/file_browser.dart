@@ -91,10 +91,10 @@ class _FileBrowserState extends State<FileBrowser> {
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    unawaited(_load(restoreSort: true));
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool restoreSort = false}) async {
     setState(() {
       _loading = true;
       _error = null;
@@ -102,6 +102,19 @@ class _FileBrowserState extends State<FileBrowser> {
       _limited = false;
       _writable = false;
     });
+    if (restoreSort) {
+      try {
+        final saved = await platform.invokeMethod<String>('browserSort');
+        if (!mounted) return;
+        _sort = _FileSort.values.firstWhere(
+          (sort) => sort.name == saved,
+          orElse: () => _FileSort.nameAscending,
+        );
+      } on PlatformException {
+        // Keep the default if the preference is unavailable.
+      }
+      if (!mounted) return;
+    }
     try {
       if (_trail.isEmpty) {
         _storageAccess = await platform.invokeMethod<bool>('storageAccess');
@@ -148,6 +161,21 @@ class _FileBrowserState extends State<FileBrowser> {
       _error = 'Could not list this location. Check folder access or use Android’s picker.';
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _setSort(_FileSort sort) async {
+    setState(() => _sort = sort);
+    try {
+      await platform.invokeMethod<String>('saveBrowserSort', {
+        'order': sort.name,
+      });
+    } on PlatformException {
+      if (mounted && _sort == sort) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not save the sort order.')),
+        );
+      }
     }
   }
 
@@ -667,7 +695,7 @@ class _FileBrowserState extends State<FileBrowser> {
                   icon: const Icon(Icons.sort),
                   enabled: !busy,
                   initialValue: _sort,
-                  onSelected: (sort) => setState(() => _sort = sort),
+                  onSelected: _setSort,
                   itemBuilder: (context) => [
                     for (final sort in _FileSort.values)
                       CheckedPopupMenuItem(

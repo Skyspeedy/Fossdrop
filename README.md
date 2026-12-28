@@ -109,7 +109,8 @@ folders clears the selection.
 Open **Sort by** in the folder toolbar to sort by name (A–Z or Z–A), last
 modified (newest or oldest first), or size (smallest or largest first).
 Folders stay above files, and entries with missing dates or sizes go last
-within their group. The history filter shows most recent picks first.
+within their group. FossDrop remembers your last sort order when you reopen
+the browser or restart the app. The history filter shows most recent picks first.
 
 Tap **⋮** beside a file for **Rename**, **Copy**, **Move** or **Delete**.
 For copy or move, browse to the destination (use Back to go up a level) and
