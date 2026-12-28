@@ -19,8 +19,27 @@ class FileBrowser extends StatefulWidget {
 }
 
 typedef _Folder = ({String id, String name});
-typedef _Entry = ({String id, String name, bool folder, bool image, int size});
+typedef _Entry = ({
+  String id,
+  String name,
+  bool folder,
+  bool image,
+  int size,
+  int? modified,
+});
 typedef _Origin = ({String tree, String? parent, _Entry item});
+
+enum _FileSort {
+  nameAscending('Name: A–Z'),
+  nameDescending('Name: Z–A'),
+  newest('Newest first'),
+  oldest('Oldest first'),
+  smallest('Smallest first'),
+  largest('Largest first');
+
+  const _FileSort(this.label);
+  final String label;
+}
 
 class _FileBrowserState extends State<FileBrowser> {
   static const _storage = (id: 'shared:primary', name: 'Internal storage');
@@ -35,7 +54,7 @@ class _FileBrowserState extends State<FileBrowser> {
   final _selected = <String>{};
   final _recents = <String>[];
   bool _showFavorites = false, _showRecent = false;
-  bool _descending = false;
+  _FileSort _sort = _FileSort.nameAscending;
   bool _multiSelect = false;
   bool _writable = false;
   ({String action, _Origin origin})? _pending;
@@ -112,24 +131,18 @@ class _FileBrowserState extends State<FileBrowser> {
         _recents
           ..clear()
           ..addAll((list?['recents'] as List? ?? []).whereType<String>());
-        _entries =
-            [
-              for (final Map<Object?, Object?> row
-                  in (list?['entries'] as List? ?? []))
-                (
-                  id: row['id'] as String,
-                  name: row['name'] as String,
-                  folder: row['folder'] == true,
-                  image: row['image'] == true,
-                  size: row['size'] as int,
-                ),
-            ]..sort(
-              (a, b) => a.folder == b.folder
-                  ? a.name.toLowerCase().compareTo(b.name.toLowerCase())
-                  : a.folder
-                  ? -1
-                  : 1,
-            );
+        _entries = [
+          for (final Map<Object?, Object?> row
+              in (list?['entries'] as List? ?? []))
+            (
+              id: row['id'] as String,
+              name: row['name'] as String,
+              folder: row['folder'] == true,
+              image: row['image'] == true,
+              size: row['size'] as int,
+              modified: row['modified'] as int?,
+            ),
+        ];
       }
     } catch (_) {
       _error = 'Could not list this location. Check folder access or use Android’s picker.';
@@ -188,9 +201,10 @@ class _FileBrowserState extends State<FileBrowser> {
     });
     try {
       final sources = <Source>[];
-      for (final item in _entries.where(
-        (item) => _selected.contains(item.id),
-      )) {
+      final selected =
+          _entries.where((item) => _selected.contains(item.id)).toList()
+            ..sort(_compareNames);
+      for (final item in selected) {
         if (!mounted) return;
         final raw = await platform.invokeMapMethod<Object?, Object?>(
           'folderPick',
@@ -217,6 +231,7 @@ class _FileBrowserState extends State<FileBrowser> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(item.name),
+        scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -224,6 +239,7 @@ class _FileBrowserState extends State<FileBrowser> {
             Text(item.folder ? 'Folder' : 'File'),
             if (!item.folder)
               Text('Size: ${item.size < 0 ? 'Unknown' : fileSize(item.size)}'),
+            Text('Modified: ${_modifiedDate(context, item.modified)}'),
             Text('Location: ${_trail.map((e) => e.name).join(' / ')}'),
           ],
         ),
@@ -235,6 +251,53 @@ class _FileBrowserState extends State<FileBrowser> {
         ],
       ),
     );
+  }
+
+  String _modifiedDate(BuildContext context, int? millis) =>
+      millis == null || millis <= 0
+      ? 'Unknown'
+      : MaterialLocalizations.of(context)
+            .formatCompactDate(DateTime.fromMillisecondsSinceEpoch(millis));
+
+  int _compareEntries(_Entry a, _Entry b) {
+    if (_showRecent) {
+      return _recents.indexOf(a.id).compareTo(_recents.indexOf(b.id));
+    }
+    if (a.folder != b.folder) return a.folder ? -1 : 1;
+    final order = switch (_sort) {
+      _FileSort.nameAscending => _compareNames(a, b),
+      _FileSort.nameDescending => _compareNames(b, a),
+      _FileSort.newest => _compareMetadata(
+        a.modified,
+        b.modified,
+        descending: true,
+        minimum: 1,
+      ),
+      _FileSort.oldest => _compareMetadata(a.modified, b.modified, minimum: 1),
+      _FileSort.smallest => a.folder ? 0 : _compareMetadata(a.size, b.size),
+      _FileSort.largest =>
+        a.folder ? 0 : _compareMetadata(a.size, b.size, descending: true),
+    };
+    return order != 0 ? order : _compareNames(a, b);
+  }
+
+  int _compareNames(_Entry a, _Entry b) {
+    final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    if (byName != 0) return byName;
+    final exactName = a.name.compareTo(b.name);
+    return exactName != 0 ? exactName : a.id.compareTo(b.id);
+  }
+
+  int _compareMetadata(
+    int? a,
+    int? b, {
+    bool descending = false,
+    int minimum = 0,
+  }) {
+    // Missing values go last regardless of sort direction.
+    if (a == null || a < minimum) return b == null || b < minimum ? 0 : 1;
+    if (b == null || b < minimum) return -1;
+    return descending ? b.compareTo(a) : a.compareTo(b);
   }
 
   Future<void> _preview(_Entry item) async {
@@ -559,16 +622,7 @@ class _FileBrowserState extends State<FileBrowser> {
               .where((item) => !_showFavorites || _favorites.contains(item.id))
               .where((item) => !_showRecent || _recents.contains(item.id))
               .toList()
-            ..sort((a, b) {
-              if (_showRecent)
-                return _recents.indexOf(a.id).compareTo(_recents.indexOf(b.id));
-              final folder = a.folder == b.folder ? 0 : (a.folder ? -1 : 1);
-              if (folder != 0) return folder;
-              final order = a.name.toLowerCase().compareTo(
-                b.name.toLowerCase(),
-              );
-              return _descending ? -order : order;
-            });
+            ..sort(_compareEntries);
       return PopScope(
         canPop: root && !_picking,
         onPopInvokedWithResult: (didPop, _) {
@@ -608,10 +662,20 @@ class _FileBrowserState extends State<FileBrowser> {
                         }),
                 ),
               if (!root && !_showRecent)
-                IconButton(
-                  tooltip: _descending ? 'Sort ascending' : 'Sort descending',
-                  icon: const Icon(Icons.sort_by_alpha),
-                  onPressed: () => setState(() => _descending = !_descending),
+                PopupMenuButton<_FileSort>(
+                  tooltip: 'Sort by',
+                  icon: const Icon(Icons.sort),
+                  enabled: !busy,
+                  initialValue: _sort,
+                  onSelected: (sort) => setState(() => _sort = sort),
+                  itemBuilder: (context) => [
+                    for (final sort in _FileSort.values)
+                      CheckedPopupMenuItem(
+                        value: sort,
+                        checked: sort == _sort,
+                        child: Text(sort.label),
+                      ),
+                  ],
                 ),
               if (!root && !choosing)
                 IconButton(

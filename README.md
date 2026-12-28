@@ -106,6 +106,11 @@ grant just a local folder. Navigate folders and select a file; enable multi-sele
 to send several files together. Batches send one file at a time. Changing
 folders clears the selection.
 
+Open **Sort by** in the folder toolbar to sort by name (A–Z or Z–A), last
+modified (newest or oldest first), or size (smallest or largest first).
+Folders stay above files, and entries with missing dates or sizes go last
+within their group. The history filter shows most recent picks first.
+
 Tap **⋮** beside a file for **Rename**, **Copy**, **Move** or **Delete**.
 For copy or move, browse to the destination (use Back to go up a level) and
 tap **Copy here** or **Move here**. Copying in the same folder asks for a new

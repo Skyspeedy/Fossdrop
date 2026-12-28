@@ -369,6 +369,49 @@ void main() {
         );
       }
 
+      Future<void> checkSortOrders() async {
+        await tapVisible(find.text('SortFixtures'));
+        const a = 'alpha.txt', m = 'middle.txt', z = 'zulu.txt';
+        await until(
+          () => find.text(a).evaluate().isNotEmpty,
+          'load sort fixtures',
+        );
+
+        void expectOrder(List<String> names) {
+          final rows = [
+            'Subfolder',
+            ...names,
+          ].map((name) => tester.getTopLeft(find.text(name)).dy).toList();
+          for (var i = 1; i < rows.length; i++) {
+            expect(rows[i - 1], lessThan(rows[i]), reason: names.join(', '));
+          }
+        }
+
+        expectOrder([a, m, z]);
+        for (final (label, names) in const [
+          ('Name: Z–A', [z, m, a]),
+          ('Newest first', [m, a, z]),
+          ('Oldest first', [z, a, m]),
+          ('Smallest first', [m, z, a]),
+          ('Largest first', [a, z, m]),
+          ('Name: A–Z', [a, m, z]),
+        ]) {
+          await tapVisible(find.byTooltip('Sort by'));
+          await tester.pumpAndSettle();
+          await tapVisible(find.text(label));
+          await tester.pumpAndSettle();
+          expectOrder(names);
+        }
+        await tester.pageBack();
+        await until(
+          () => find.text(fixtureName).evaluate().isNotEmpty,
+          'return from sort fixtures',
+        );
+        debugPrint(
+          'Android verified file sort menu: name, last modified and size',
+        );
+      }
+
       await browseFiles();
       await tapVisible(find.text('Browse all files with Android'));
       await android('pick');
@@ -390,6 +433,7 @@ void main() {
         () => find.text(fixtureName).evaluate().isNotEmpty,
         'list granted folder',
       );
+      await checkSortOrders();
       await tapVisible(find.byType(PopupMenuButton<String>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Add favorite'));
@@ -521,6 +565,7 @@ void main() {
         () => find.text(fixtureName).evaluate().isNotEmpty,
         'direct listing',
       );
+      await checkSortOrders();
       await exerciseEdits('shared:primary', '000FossDropFixture');
       await tapVisible(find.byType(PopupMenuButton<String>));
       await tester.pumpAndSettle();

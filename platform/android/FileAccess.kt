@@ -245,8 +245,10 @@ internal object FileAccess {
     private fun listDocuments(root: Uri, id: String?, rows: MutableList<Map<String, Any>>): Boolean {
         val children = Docs.buildChildDocumentsUriUsingTree(root, id ?: Docs.getTreeDocumentId(root))
         requireNotNull(resolver.query(children, arrayOf(Doc.COLUMN_DOCUMENT_ID,
-            Doc.COLUMN_DISPLAY_NAME, Doc.COLUMN_MIME_TYPE, Doc.COLUMN_SIZE, Doc.COLUMN_FLAGS),
+            Doc.COLUMN_DISPLAY_NAME, Doc.COLUMN_MIME_TYPE, Doc.COLUMN_SIZE, Doc.COLUMN_FLAGS,
+            Doc.COLUMN_LAST_MODIFIED),
             null, null, null)).use { cursor ->
+            val modified = cursor.getColumnIndex(Doc.COLUMN_LAST_MODIFIED)
             while (cursor.moveToNext()) {
                 if (rows.size == 1000) return true
                 if (cursor.getInt(4) and Doc.FLAG_VIRTUAL_DOCUMENT != 0) continue
@@ -254,7 +256,8 @@ internal object FileAccess {
                 rows.add(mapOf("id" to cursor.getString(0),
                     "name" to (cursor.getString(1) ?: "File"),
                     "folder" to (mime == Doc.MIME_TYPE_DIR), "image" to mime.startsWith("image/"),
-                    "size" to if (cursor.isNull(3)) -1L else cursor.getLong(3)))
+                    "size" to if (cursor.isNull(3)) -1L else cursor.getLong(3),
+                    "modified" to if (modified < 0 || cursor.isNull(modified)) 0L else cursor.getLong(modified)))
             }
         }
         return false

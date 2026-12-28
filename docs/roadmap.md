@@ -110,6 +110,10 @@ synthetic camera frames do not count as real phones.
   locations. `integration_test/sharing_test.dart` checks duplicate refusal,
   original bytes, destination contents, cancellation and confirmation.
   Physical-phone behaviour is **UNVERIFIED**.
+- [x] Add name, last-modified date (newest/oldest) and size (smallest/largest)
+  to the Android folder toolbar. The AOSP integration test exercises the sort
+  menu in both Internal storage and a granted folder. Physical-phone behaviour
+  is **UNVERIFIED**.
 - [x] Implement direct file QR without pairing or connection, separate from the
   pairing QR. Automated reconstruction tests pass; physical-camera transfer is
   **UNVERIFIED**.
@@ -130,9 +134,10 @@ synthetic camera frames do not count as real phones.
    to the subfolder. Try the same copy again and confirm the existing file
    remains intact. Rename the copy and move it back. Compare the bytes with
    the original. Cancel **Delete**, then confirm it for the copy only.
-3. Check search, sorting, favourites, recents, preview and multi-select. Send
-   to a paired phone. Try an image from Android's share sheet and text from
-   FossDrop. Decline one offer and accept another with the receiver away.
+3. Check search, favourites, recents, preview and multi-select. In both storage
+   modes, use **Sort by** on files of different sizes and last-modified dates.
+   Send to a paired phone. Try an image from Android's share sheet and text
+   from FossDrop. Decline one offer and accept another with the receiver away.
 4. Test direct file QR offline with two unpaired phones using the
    [camera checklist](qr-benchmark.md). Record phone models, Android versions,
    permission choices, results and failures, including outstanding M1 checks.

@@ -195,6 +195,13 @@ def run():
             adb('shell', 'appops', 'set', '--uid', PACKAGE, 'MANAGE_EXTERNAL_STORAGE', 'allow')
             adb('shell', 'mkdir', '-p', DOCUMENTS + '/Target')
             adb('shell', f"printf 'FossDrop picker fixture\\n' > {DOCUMENTS}/{FILENAME}")
+            sort_dir = DOCUMENTS + '/SortFixtures'
+            adb('shell', 'mkdir', '-p', sort_dir + '/Subfolder')
+            for name, contents, timestamp in [('alpha.txt', '10 bytes!!', '202012301200'),
+                                              ('middle.txt', '', '202112301200'),
+                                              ('zulu.txt', 'z', '201912301200')]:
+                adb('shell', f"printf '%s' '{contents}' > {sort_dir}/{name}")
+                adb('shell', 'touch', '-t', timestamp, f'{sort_dir}/{name}')
             with tempfile.TemporaryFile(mode='w+', encoding='utf-8', errors='replace') as log:
                 if exercise(server, log):
                     return

@@ -43,7 +43,7 @@ internal object SharedStorage {
                 val mime = types.getMimeTypeFromExtension(entry.extension.lowercase())
                 rows.add(mapOf("id" to (if (id == null) entry.name else "$id/${entry.name}"),
                     "name" to entry.name, "folder" to folder, "image" to (mime?.startsWith("image/") == true),
-                    "size" to if (folder) -1L else entry.length()))
+                    "size" to if (folder) -1L else entry.length(), "modified" to entry.lastModified()))
             }
         }
         return false
