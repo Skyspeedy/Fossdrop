@@ -379,13 +379,13 @@ class _HomeState extends State<Home> {
       ),
       onTap: selected != null && online
           ? () => model.sharingBatch.isNotEmpty
-                ? model.sendMany(peer.pin, model.sharingBatch)
+                ? model.sendMany(peer.pin)
                 : model.send(peer.pin, selected)
           : () => settings(peer),
       trailing: selected != null && online
           ? FilledButton(
               onPressed: () => model.sharingBatch.isNotEmpty
-                  ? model.sendMany(peer.pin, model.sharingBatch)
+                  ? model.sendMany(peer.pin)
                   : model.send(peer.pin, selected),
               child: Text(
                 model.sharingBatch.isEmpty
@@ -843,6 +843,16 @@ class _HomeState extends State<Home> {
             ),
           const SizedBox(height: 12),
           for (final row in model.transfers.values) transfer(row),
+          if (model.pendingBatchCount > 0)
+            ListTile(
+              title: Text(
+                '${model.pendingBatchCount} more files in this batch',
+              ),
+              trailing: TextButton(
+                onPressed: model.cancelPendingBatch,
+                child: const Text('Cancel remaining'),
+              ),
+            ),
           LayoutBuilder(
             builder: (context, constraints) {
               if (constraints.maxWidth < 760)

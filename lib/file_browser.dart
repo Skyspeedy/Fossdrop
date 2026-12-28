@@ -100,6 +100,9 @@ class _FileBrowserState extends State<FileBrowser> {
   }
 
   void _go(_Folder? folder) {
+    _selected.clear();
+    _search.clear();
+    _showFavorites = false;
     if (folder == null) {
       _trail.removeLast();
     } else {
@@ -148,6 +151,7 @@ class _FileBrowserState extends State<FileBrowser> {
       for (final item in _entries.where(
         (item) => _selected.contains(item.id),
       )) {
+        if (!mounted) return;
         final raw = await platform.invokeMapMethod<Object?, Object?>(
           'folderPick',
           {'tree': _trail.first.id, 'id': item.id},
@@ -494,6 +498,7 @@ class _FileBrowserState extends State<FileBrowser> {
                       trailing: item.folder
                           ? null
                           : PopupMenuButton<String>(
+                              enabled: !busy,
                               onSelected: (action) {
                                 if (action == 'favorite')
                                   setState(() {

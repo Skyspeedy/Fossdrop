@@ -295,6 +295,31 @@ void main() {
       'finish text',
     );
 
+    // The native engine has eight job slots. A larger batch must still send
+    // every file and let an ask-first recipient handle one offer at a time.
+    final batch = <Source>[];
+    for (var index = 0; index < 10; index++) {
+      final file = await File(p.join(temp.path, 'batch-$index.bin'))
+          .writeAsBytes([index]);
+      batch.add(Source.local(file.path));
+    }
+    session.selectMany(batch);
+    session.sendMany(route.pin);
+    expect(session.sharingBatch, isEmpty);
+    expect(session.pendingBatchCount, 9);
+    for (var index = 0; index < batch.length; index++) {
+      final next = await event('offer');
+      expect(next[3], batch[index].name);
+      expect(session.transfers.length, 1);
+      peer.call(['reply', next[1], 'yes']);
+      final receipt = await event('received');
+      expect(await File(receipt[3]).readAsBytes(), orderedEquals([index]));
+    }
+    await until(
+      () => session.transfers.isEmpty && session.pendingBatchCount == 0,
+      'finish batch',
+    );
+
     final png = image.encodePng(image.Image(width: 3, height: 2));
     final photo = await File(p.join(temp.path, 'photo.png')).writeAsBytes(png);
     peer.call([

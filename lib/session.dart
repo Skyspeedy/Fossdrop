@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -73,6 +74,10 @@ class Session extends ChangeNotifier {
   String? code;
   Source? sharing;
   List<Source> sharingBatch = [];
+  final _pendingBatch = Queue<Source>();
+  String? _batchPeer, _batchJob;
+  int _failedBatchSequence = 0;
+  int get pendingBatchCount => _pendingBatch.length;
   late final Directory _drafts;
   bool opticalEnabled = false;
   bool _savingOptical = false;
@@ -341,6 +346,13 @@ class Session extends ChangeNotifier {
             message = e[2];
           }
       }
+      if (_batchJob == job && (e.first == 'sent' || e.first == 'failed')) {
+        _batchJob = null;
+      }
+    }
+    if (_batchPeer != null && _batchJob == null) {
+      _advanceBatch();
+      updated = true;
     }
     if (updated) _change();
   }
@@ -610,43 +622,99 @@ class Session extends ChangeNotifier {
     _change();
   }
 
-  void send(String pin, Source source) {
+  String _startSend(String pin, Source source) {
     final endpoint = discovery.nearby[pin];
     if (endpoint == null || !peers.containsKey(pin)) {
-      notice('Device offline. Refresh and retry.');
-      return;
+      throw StateError('Device offline. Refresh and retry.');
     }
+    final job = _engine.call([
+      'send',
+      ...endpoint.address,
+      source.path,
+      source.name,
+    ]).single;
+    message = null;
+    transfers[job] = Transfer(
+      job,
+      pin,
+      source.name,
+      'Calculating checksum',
+      source: source,
+    );
+    return job;
+  }
+
+  void send(String pin, Source source) {
     try {
-      final job = _engine.call([
-        'send',
-        ...endpoint.address,
-        source.path,
-        source.name,
-      ]).single;
-      message = null;
-      transfers[job] = Transfer(
-        job,
-        pin,
-        source.name,
-        'Calculating checksum',
-        source: source,
-      );
+      _startSend(pin, source);
       if (sharing == source) sharing = null;
       _change();
     } catch (error) {
-      notice('$error');
+      notice(_sendError(error));
     }
   }
 
-  void sendMany(String pin, List<Source> sources) {
-    for (final source in sources) {
-      send(pin, source);
+  String _sendError(Object error) => switch (error) {
+    StateError() => error.message,
+    FormatException() => error.message,
+    _ => '$error',
+  };
+
+  void sendMany(String pin) {
+    if (sharingBatch.isEmpty) return;
+    if (_batchPeer != null) {
+      notice('Finish or cancel the current batch before sending another.');
+      return;
     }
-    if (identical(sharingBatch, sources) ||
-        sharingBatch.length == sources.length) {
-      sharingBatch = [];
-      _change();
+    try {
+      // Start before clearing the selection so a busy or offline error leaves it intact.
+      _batchJob = _startSend(pin, sharingBatch.first);
+    } catch (error) {
+      notice(_sendError(error));
+      return;
     }
+    _batchPeer = pin;
+    _pendingBatch.addAll(sharingBatch.skip(1));
+    sharingBatch = [];
+    _change();
+  }
+
+  void _advanceBatch() {
+    final pin = _batchPeer!;
+    if (_pendingBatch.isEmpty) {
+      _batchPeer = null;
+      return;
+    }
+    final source = _pendingBatch.removeFirst();
+    try {
+      _batchJob = _startSend(pin, source);
+    } catch (error) {
+      final reason = _sendError(error);
+      // Stop this batch on a launch error; leave the unsent files available
+      // for an explicit retry, without waiting for the device to reappear.
+      _pendingBatch.addFirst(source);
+      if (sharing == null && sharingBatch.isEmpty) {
+        sharingBatch = List.unmodifiable(_pendingBatch);
+      } else {
+        for (final file in _pendingBatch) {
+          final id = 'batch-${++_failedBatchSequence}';
+          transfers[id] = Transfer(id, pin, file.name, reason, source: file)
+            ..active = false
+            ..failed = true;
+        }
+      }
+      _pendingBatch.clear();
+      _batchPeer = null;
+      message = reason;
+    }
+  }
+
+  void cancelPendingBatch() {
+    for (final source in _pendingBatch) {
+      unawaited(source.discardDraft());
+    }
+    _pendingBatch.clear();
+    _change();
   }
 
   @override
@@ -660,6 +728,10 @@ class Session extends ChangeNotifier {
     _engine.close();
     unawaited(sharing?.discardDraft());
     sharingBatch = [];
+    for (final source in _pendingBatch) {
+      unawaited(source.discardDraft());
+    }
+    _pendingBatch.clear();
     for (final row in transfers.values) {
       unawaited(row.source?.discardDraft());
     }

@@ -31,8 +31,10 @@ synthetic camera frames do not count as real phones.
   profiling. CI builds/install checks and synthetic QR tests passed. These
   changes are **UNVERIFIED** on physical phones.
 - [ ] Finish the cleanup gaps in the file manager and QR flow. Persistent
-  favourites and picker recents are still missing. Exercise multi-file sending,
-  including selections larger than the native concurrent-job limit.
+  favourites and picker recents are still missing.
+- [x] Send multi-file selections one at a time to stay within the native
+  concurrent-job limit; add a ten-file native integration check. Physical-phone
+  verification is **UNVERIFIED**.
 - [x] Stream IP transfers and Android picker copies using bounded 256 KiB
   buffers; CI exercises IP transfer and the Android picker. Physical-phone
   verification for this build is **UNVERIFIED**.
