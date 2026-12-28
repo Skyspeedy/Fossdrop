@@ -10,6 +10,7 @@ import android.provider.DocumentsContract as Docs
 import android.provider.DocumentsContract.Document as Doc
 import android.provider.OpenableColumns
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONArray
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -83,6 +84,24 @@ internal object FileAccess {
         require(Docs.isTreeUri(tree) && resolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission })
     }
 
+    // Only provider IDs are stored. Resolve them against a fresh directory
+    // listing so revoked, moved or deleted documents cannot be reopened here.
+    private val history get() = app.getSharedPreferences("browser", Context.MODE_PRIVATE)
+
+    private fun recents(tree: Uri): MutableList<String> {
+        val ids = try {
+            JSONArray(history.getString("recent:$tree", "[]") ?: "[]")
+        } catch (_: org.json.JSONException) { JSONArray() }
+        return MutableList(minOf(ids.length(), 20)) { ids.optString(it) }
+    }
+
+    private fun remember(tree: Uri, id: String) {
+        val ids = recents(tree)
+        ids.remove(id)
+        ids.add(0, id)
+        history.edit().putString("recent:$tree", JSONArray(ids.take(20)).toString()).apply()
+    }
+
     fun browse(method: String, tree: String?, id: String?, result: MethodChannel.Result) {
         worker.execute {
             try {
@@ -112,15 +131,33 @@ internal object FileAccess {
                                     "size" to if (cursor.isNull(3)) -1L else cursor.getLong(3)))
                             }
                         }
-                        mapOf("entries" to rows, "limited" to limited)
+                        val stars = history.getStringSet("stars:$root", emptySet()).orEmpty()
+                        mapOf("entries" to rows, "limited" to limited,
+                            "favorites" to rows.mapNotNull { it["id"] as? String }.filter { it in stars },
+                            "recents" to recents(root))
+                    }
+                    "toggleFavorite" -> {
+                        val root = root(requireNotNull(tree))
+                        val key = "stars:$root"
+                        val stars = history.getStringSet(key, emptySet()).orEmpty().toMutableSet()
+                        val docId = requireNotNull(id)
+                        val added = stars.add(docId)
+                        if (!added) stars.remove(docId)
+                        check(history.edit().putStringSet(key, stars).commit())
+                        added
                     }
                     "forgetFolder" -> {
-                        resolver.releasePersistableUriPermission(root(requireNotNull(tree)), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        val root = root(requireNotNull(tree))
+                        resolver.releasePersistableUriPermission(root, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        history.edit().remove("stars:$root").remove("recent:$root").apply()
                         null
                     }
-                    "folderPick" -> {
-                        val doc = Docs.buildDocumentUriUsingTree(root(requireNotNull(tree)), requireNotNull(id))
-                        stage(doc, result)
+                    "folderPick", "folderPreview" -> {
+                        val root = root(requireNotNull(tree))
+                        val docId = requireNotNull(id)
+                        val doc = Docs.buildDocumentUriUsingTree(root, docId)
+                        val preview = method == "folderPreview"
+                        stage(doc, result, preview = preview, selected = if (preview) null else ({ remember(root, docId) }))
                         return@execute
                     }
                     "openEntry" -> {
@@ -143,12 +180,18 @@ internal object FileAccess {
     private fun name(uri: Uri): String? = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
         ?.use { if (it.moveToFirst()) it.getString(0) else null }
 
-    fun stage(uri: Uri, result: MethodChannel.Result?, recover: Boolean = false) {
+    fun stage(uri: Uri, result: MethodChannel.Result?, recover: Boolean = false,
+              preview: Boolean = false, selected: (() -> Unit)? = null) {
         worker.execute {
             var temp: File? = null
             try {
                 require(uri.scheme == "content")
                 val label = name(uri) ?: "Shared file"
+                val limit = when {
+                    !preview -> Long.MAX_VALUE
+                    label.endsWith(".txt", ignoreCase = true) -> 64L * 1024
+                    else -> 16L * 1024 * 1024
+                }
                 val dir = File(app.cacheDir, "outgoing").also { it.mkdirs() }
                 dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86400000L }
                     ?.forEach { it.delete() }
@@ -158,14 +201,18 @@ internal object FileAccess {
                     local.outputStream().use { output ->
                         val buffer = ByteArray(256 * 1024)
                         var blocks = 0
+                        var copied = 0L
                         while (true) {
                             val count = input.read(buffer)
                             if (count < 0) break
                             if (blocks++ % 16 == 0) require(dir.usableSpace > 72L * 1024 * 1024)
+                            copied += count
+                            require(copied <= limit)
                             output.write(buffer, 0, count)
                         }
                     }
                 }
+                selected?.invoke()
                 main.post {
                     val file = mapOf("name" to label, "path" to local.path)
                     if (result != null) result.success(file) else share(file)

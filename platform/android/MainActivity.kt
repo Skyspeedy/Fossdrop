@@ -41,7 +41,7 @@ class MainActivity : FlutterActivity() {
                 FileAccess.ready(result)
                 return@setMethodCallHandler
             }
-            if (call.method in setOf("folders", "folderEntries", "folderPick", "forgetFolder", "openEntry")) {
+            if (call.method in setOf("folders", "folderEntries", "folderPick", "forgetFolder", "openEntry", "toggleFavorite", "folderPreview")) {
                 FileAccess.browse(call.method, call.argument("tree"), call.argument("id"), result)
                 return@setMethodCallHandler
             }

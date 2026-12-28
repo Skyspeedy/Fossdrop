@@ -385,6 +385,14 @@ void main() {
         () => find.text(fixtureName).evaluate().isNotEmpty,
         'list granted folder',
       );
+      await tapVisible(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add favorite'));
+      await tester.pumpAndSettle();
+      await until(
+        () => find.byType(LinearProgressIndicator).evaluate().isEmpty,
+        'save favorite',
+      );
       await tapVisible(find.text(fixtureName));
       await until(() => session.sharing != null, 'select from granted folder');
       expect(await session.sharing!.readText(), fixtureText);
@@ -392,6 +400,20 @@ void main() {
 
       await browseFiles();
       expect(folder, findsOneWidget);
+      await tapVisible(folder);
+      await until(
+        () => find.text(fixtureName).evaluate().isNotEmpty,
+        'reopen folder',
+      );
+      await tapVisible(find.byTooltip('Show favorites'));
+      await tester.pumpAndSettle();
+      expect(find.text(fixtureName), findsOneWidget);
+      await tapVisible(find.byTooltip('Show recent files'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recently picked in this folder'), findsOneWidget);
+      expect(find.text(fixtureName), findsOneWidget);
+      await tester.pageBack();
+      await until(() => folder.evaluate().isNotEmpty, 'back to locations');
       await tapVisible(find.byTooltip('Remove folder access'));
       await until(() => folder.evaluate().isEmpty, 'remove folder grant');
       await tester.pageBack();

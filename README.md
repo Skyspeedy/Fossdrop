@@ -99,9 +99,12 @@ bytes per second in matched trials.
 
 **Send → File** and **Send → Image** open a folder-and-file picker inside
 FossDrop. Choose **Add location** to grant a local folder, navigate folders,
-and select a file; enable multi-select to send several files together. Folder
-search and sorting, session-only favorites, file details, text/image preview,
-and Android **Open with…** are available in the browser. **Remove folder access** revokes that grant. **Browse all
+and select a file; enable multi-select to send several files together. Batches send one file at a time. Changing folders clears the selection.
+Use the star and history buttons to filter the current folder by favorites or
+recent picks (last 20 per location, newest first). Both persist locally.
+Folder search and sorting, file details, bounded text/image preview and Android
+**Open with…** are available. **Remove folder access** revokes the grant and
+clears that location's favorites and recents. **Browse all
 files with Android** opens the system picker for locations not granted to the
 in-app browser. The browser shows folders and files without thumbnails. When
 Android replaces the FossDrop activity while its picker is open, the retained

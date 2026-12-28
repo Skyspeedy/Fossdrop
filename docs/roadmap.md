@@ -30,8 +30,10 @@ synthetic camera frames do not count as real phones.
   SAF browsing, details and preview, multi-select, QR display pacing and scanner
   profiling. CI builds/install checks and synthetic QR tests passed. These
   changes are **UNVERIFIED** on physical phones.
-- [ ] Finish the cleanup gaps in the file manager and QR flow. Persistent
-  favourites and picker recents are still missing.
+- [x] Persist Android picker favourites and the last 20 picks per location,
+  filter the current folder and clear history on grant removal. Bound preview
+  copies and remove temporary previews. Physical-phone checks: **UNVERIFIED**.
+- [ ] Complete QR lifecycle and display-time cleanup.
 - [x] Send multi-file selections one at a time to stay within the native
   concurrent-job limit; add a ten-file native integration check. Physical-phone
   verification is **UNVERIFIED**.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,11 +29,30 @@ class _FileBrowserState extends State<FileBrowser> {
   final _search = TextEditingController();
   final _favorites = <String>{};
   final _selected = <String>{};
-  bool _showFavorites = false;
+  final _recents = <String>[];
+  bool _showFavorites = false, _showRecent = false;
   bool _descending = false;
   bool _multiSelect = false;
 
-  String _key(_Entry item) => '${_trail.first.id}|${item.id}';
+  Future<void> _toggleFavorite(_Entry item) async {
+    setState(() => _picking = true);
+    try {
+      final added = await platform.invokeMethod<bool>('toggleFavorite', {
+        'tree': _trail.first.id,
+        'id': item.id,
+      });
+      if (!mounted) return;
+      if (added == true) {
+        _favorites.add(item.id);
+      } else {
+        _favorites.remove(item.id);
+      }
+    } catch (_) {
+      _error = 'Could not update favorites. Check folder access.';
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -73,6 +93,12 @@ class _FileBrowserState extends State<FileBrowser> {
         );
         if (!mounted) return;
         _limited = list?['limited'] == true;
+        _favorites
+          ..clear()
+          ..addAll((list?['favorites'] as List? ?? []).whereType<String>());
+        _recents
+          ..clear()
+          ..addAll((list?['recents'] as List? ?? []).whereType<String>());
         _entries =
             [
               for (final Map<Object?, Object?> row
@@ -103,6 +129,7 @@ class _FileBrowserState extends State<FileBrowser> {
     _selected.clear();
     _search.clear();
     _showFavorites = false;
+    _showRecent = false;
     if (folder == null) {
       _trail.removeLast();
     } else {
@@ -199,14 +226,24 @@ class _FileBrowserState extends State<FileBrowser> {
 
   Future<void> _preview(_Entry item) async {
     if (item.folder) return;
+    final kind = kindOf(item.name);
+    if (kind == ContentKind.file ||
+        item.size >
+            (kind == ContentKind.text ? maxTextBytes : 16 * 1024 * 1024)) {
+      setState(() => _error = 'Preview is unavailable for this file.');
+      return;
+    }
+    File? temporary;
     setState(() => _picking = true);
     try {
       final raw = await platform.invokeMapMethod<Object?, Object?>(
-        'folderPick',
+        'folderPreview',
         {'tree': _trail.first.id, 'id': item.id},
       );
-      if (!mounted || raw == null) return;
+      if (raw == null) return;
       final source = Source.android(raw);
+      temporary = File(source.path);
+      if (!mounted) return;
       if (source.kind == ContentKind.text) {
         final text = await source.readText();
         if (!mounted) return;
@@ -245,6 +282,11 @@ class _FileBrowserState extends State<FileBrowser> {
       if (mounted)
         setState(() => _error = 'Preview is unavailable for this file.');
     } finally {
+      try {
+        await temporary?.delete();
+      } on FileSystemException {
+        // The Android cache may already have been reclaimed.
+      }
       if (mounted) setState(() => _picking = false);
     }
   }
@@ -308,11 +350,12 @@ class _FileBrowserState extends State<FileBrowser> {
                   _search.text.toLowerCase(),
                 ),
               )
-              .where(
-                (item) => !_showFavorites || _favorites.contains(_key(item)),
-              )
+              .where((item) => !_showFavorites || _favorites.contains(item.id))
+              .where((item) => !_showRecent || _recents.contains(item.id))
               .toList()
             ..sort((a, b) {
+              if (_showRecent)
+                return _recents.indexOf(a.id).compareTo(_recents.indexOf(b.id));
               final folder = a.folder == b.folder ? 0 : (a.folder ? -1 : 1);
               if (folder != 0) return folder;
               final order = a.name.toLowerCase().compareTo(
@@ -336,10 +379,27 @@ class _FileBrowserState extends State<FileBrowser> {
                 IconButton(
                   tooltip: _showFavorites ? 'Show all files' : 'Show favorites',
                   icon: Icon(_showFavorites ? Icons.star : Icons.star_outline),
-                  onPressed: () =>
-                      setState(() => _showFavorites = !_showFavorites),
+                  onPressed: busy
+                      ? null
+                      : () => setState(() {
+                          _showRecent = false;
+                          _showFavorites = !_showFavorites;
+                        }),
                 ),
               if (!root)
+                IconButton(
+                  tooltip: _showRecent ? 'Show all files' : 'Show recent files',
+                  icon: Icon(
+                    _showRecent ? Icons.history_toggle_off : Icons.history,
+                  ),
+                  onPressed: busy
+                      ? null
+                      : () => setState(() {
+                          _showFavorites = false;
+                          _showRecent = !_showRecent;
+                        }),
+                ),
+              if (!root && !_showRecent)
                 IconButton(
                   tooltip: _descending ? 'Sort ascending' : 'Sort descending',
                   icon: const Icon(Icons.sort_by_alpha),
@@ -421,6 +481,10 @@ class _FileBrowserState extends State<FileBrowser> {
                             onChanged: (_) => setState(() {}),
                           ),
                         ),
+                      if (_showRecent)
+                        const ListTile(
+                          title: Text('Recently picked in this folder'),
+                        ),
                       if (_error case final error?)
                         ListTile(title: Text(error)),
                       if (busy) const LinearProgressIndicator(),
@@ -501,11 +565,7 @@ class _FileBrowserState extends State<FileBrowser> {
                               enabled: !busy,
                               onSelected: (action) {
                                 if (action == 'favorite')
-                                  setState(() {
-                                    final key = _key(item);
-                                    if (!_favorites.add(key))
-                                      _favorites.remove(key);
-                                  });
+                                  unawaited(_toggleFavorite(item));
                                 if (action == 'details') _details(item);
                                 if (action == 'preview') _preview(item);
                                 if (action == 'open') _open(item);
@@ -514,7 +574,7 @@ class _FileBrowserState extends State<FileBrowser> {
                                 PopupMenuItem(
                                   value: 'favorite',
                                   child: Text(
-                                    _favorites.contains(_key(item))
+                                    _favorites.contains(item.id)
                                         ? 'Remove favorite'
                                         : 'Add favorite',
                                   ),
