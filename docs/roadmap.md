@@ -53,13 +53,16 @@ synthetic camera frames do not count as real phones.
 - [x] Recover a system picker result across activity recreation with the
   retained Flutter engine; the AOSP integration test intentionally recreates
   the activity during selection. Physical-phone verification is **UNVERIFIED**.
-- [ ] Reduce crashes and interruptions on budget phones: audit memory spikes,
-  activity recreation and background receiving under battery restrictions.
-  Receiving already uses an opt-in foreground service and respects Android's
-  force-stop and reboot behaviour.
+- [x] Audit activity recreation and background receiving. Retain the service
+  start result across recreation after Android has received the request, and
+  time out a missing service callback after 15 seconds. Exercise offer notification and
+  background receipt with battery saver enabled on AOSP. Vendor battery
+  policies, lock-screen behaviour and low-memory process loss on real phones
+  are **UNVERIFIED**.
 - [x] Limit image preview memory with scaled JPEG decoding, a lower PNG pixel
   cap and one preview at a time; release the thumbnail when the dialog closes.
-  Physical-phone memory checks: **UNVERIFIED**.
+  [CI `5bc5e98`][preview] passed JPEG sizing, PNG limits and original-byte
+  checks. Physical-phone memory checks: **UNVERIFIED**.
 - [ ] Run the physical-phone checklist below. **UNVERIFIED**.
 - [ ] Confirm all jobs green on the final M1 commit and link its APK.
 
@@ -147,3 +150,4 @@ repository yet; locate it before choosing the format or migration strategy.
 [batch]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52206850750
 [picker]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52207390584
 [qr]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52210965300
+[preview]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52237193808

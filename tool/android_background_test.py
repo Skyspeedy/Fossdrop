@@ -38,6 +38,17 @@ def notifications(expected):
         time.sleep(0.25)
 
 
+def battery_saver():
+    adb('shell', 'cmd', 'battery', 'unplug')
+    adb('shell', 'cmd', 'power', 'set-mode', '1')
+    deadline = time.monotonic() + 8
+    while adb('shell', 'settings', 'get', 'global', 'low_power') != '1':
+        if time.monotonic() > deadline:
+            raise AssertionError('Could not enable AOSP battery saver')
+        time.sleep(0.25)
+    print('AOSP battery saver enabled for background receipt', flush=True)
+
+
 def tap_document(*labels, allow_restored_folder=False):
     deadline = time.monotonic() + 15
     seen = []
@@ -115,11 +126,14 @@ def check(stage):
         tap_document('Allow')
     elif stage == 'home':
         notifications({1})
+        battery_saver()
         adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
     elif stage == 'offer':
         notifications({1, 2})
     elif stage == 'received':
         notifications({1, 3})
+        if adb('shell', 'settings', 'get', 'global', 'low_power') != '1':
+            raise AssertionError('AOSP battery saver turned off during receipt')
         adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.MainActivity')
     elif stage == 'disabled':
         notifications({3})
@@ -185,6 +199,8 @@ def run():
                     raise RuntimeError('Flutter DDS failed to start twice')
         finally:
             for args in [('reverse', '--remove', PORT),
+                         ('shell', 'cmd', 'power', 'set-mode', '0'),
+                         ('shell', 'cmd', 'battery', 'reset'),
                          ('shell', 'settings', 'delete', 'secure', FONT) if original_font == 'null'
                          else ('shell', 'settings', 'put', 'secure', FONT, original_font)]:
                 try:

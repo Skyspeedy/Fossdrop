@@ -88,4 +88,34 @@ void main() {
     expect(decisions, isEmpty);
     expect(calls.map((c) => c.method), ['enable']);
   });
+
+  testWidgets('restricted startup leaves offers pending for a manual retry', (
+    tester,
+  ) async {
+    var restricted = true;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method != 'enable') return null;
+      if (restricted) throw PlatformException(code: 'restricted');
+      return true;
+    });
+    await background.start();
+    await background.setEnabled(true);
+    expect(background.enabled, isFalse);
+    expect(background.busy, isFalse);
+    expect(notices.single, contains('battery settings'));
+    background.didChangeAppLifecycleState(AppLifecycleState.paused);
+    background.offer('5', 'Phone', 'sample.txt', '2 KB');
+    await respond('5', true);
+    expect(decisions, isEmpty);
+    expect(calls.map((c) => c.method), ['enable']);
+
+    restricted = false;
+    background.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await background.setEnabled(true);
+    expect(background.enabled, isTrue);
+    background.didChangeAppLifecycleState(AppLifecycleState.paused);
+    expect(calls.last.method, 'offer');
+    expect(calls.last.arguments['job'], '5');
+  });
 }

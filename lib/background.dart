@@ -73,6 +73,12 @@ class Background with WidgetsBindingObserver {
       if (!restore) {
         await _store.write(key: _key, value: value ? 'on' : 'off');
       }
+    } on PlatformException catch (error) {
+      notice(switch (error.code) {
+        'restricted' => 'Android restricts FossDrop in the background. Check its battery settings and try again.',
+        'start' => 'Could not start background receiving. Try again while FossDrop is open.',
+        _ => 'Could not apply or save the background receiving setting.',
+      });
     } catch (_) {
       notice('Could not apply or save the background receiving setting.');
     } finally {
@@ -132,6 +138,6 @@ class Background with WidgetsBindingObserver {
     _started = false;
     WidgetsBinding.instance.removeObserver(this);
     _channel.setMethodCallHandler(null);
-    if (enabled) _post('disable', {});
+    if (enabled || busy) _post('disable', {});
   }
 }

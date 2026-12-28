@@ -68,7 +68,9 @@ The attached activity launches native pickers and owns the camera lifecycle;
 document and folder result state lives with the retained engine. Notification
 actions go through a separate engine channel. `ReceiveService` runs as a
 `connectedDevice` foreground service with an ongoing notification. Startup
-requires notifications to be allowed; the service is not sticky. Force-stop,
+requires notifications to be allowed. Once Android receives the service start
+request, the retained engine receives the result even if the activity is
+recreated. The service is not sticky. Force-stop,
 process loss and reboot require reopening the app. Battery policies may still
 restrict networking. With the switch off, leaving the foreground pauses mDNS
 and rejects new connections without terminating an existing transfer.

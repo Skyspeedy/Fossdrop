@@ -6,7 +6,9 @@ import android.app.*
 import android.content.*
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -27,6 +29,9 @@ object ReceiverHost {
     var engine: FlutterEngine? = null
         private set
     private var starting: MethodChannel.Result? = null
+    private var serviceRequested = false
+    private val main = Handler(Looper.getMainLooper())
+    private val startupTimeout = Runnable { startFailed() }
     private var running = false
     private val offers = mutableMapOf<String, String>()
 
@@ -53,8 +58,9 @@ object ReceiverHost {
     fun detach(host: MainActivity): Boolean {
         if (activity !== host) return false
         activity = null
-        starting?.success(false)
-        starting = null
+        // A permission request belongs to this activity. Once Android has
+        // been asked to start the service, its reply belongs to the engine.
+        if (!serviceRequested && starting != null) startFailed()
         return true
     }
 
@@ -68,7 +74,7 @@ object ReceiverHost {
         try {
             when (call.method) {
                 "enable" -> {
-                    val host = activity ?: return reply.success(false)
+                    val host = activity ?: return reply.error("start", "No attached activity", null)
                     if (running) return reply.success(true)
                     if (starting != null) return reply.success(false)
                     starting = reply
@@ -79,6 +85,10 @@ object ReceiverHost {
                     return
                 }
                 "disable" -> {
+                    main.removeCallbacks(startupTimeout)
+                    starting?.success(false)
+                    starting = null
+                    serviceRequested = false
                     running = false
                     clearOffers()
                     app.stopService(Intent(app, ReceiveService::class.java))
@@ -113,21 +123,40 @@ object ReceiverHost {
     }
 
     fun permissionResult(host: MainActivity) {
-        if (host !== activity || starting == null) return
-        if (allowed()) {
-            try {
-                val intent = Intent(host, ReceiveService::class.java)
-                if (Build.VERSION.SDK_INT >= 26) host.startForegroundService(intent)
-                else host.startService(intent)
+        if (host !== activity || starting == null || serviceRequested) return
+        try {
+            if (!allowed()) {
+                starting?.success(false)
+                starting = null
                 return
-            } catch (_: Exception) { /* The activity may have left the foreground. */ }
+            }
+            val intent = Intent(host, ReceiveService::class.java)
+            checkNotNull(if (Build.VERSION.SDK_INT >= 26) host.startForegroundService(intent)
+                else host.startService(intent))
+            serviceRequested = true
+            // Some devices defer or suppress service delivery under battery
+            // restrictions. Don't leave the retained session waiting forever.
+            main.postDelayed(startupTimeout, 15000L)
+        } catch (_: Exception) {
+            startFailed()
         }
-        started(false)
     }
 
-    fun started(success: Boolean) {
-        running = success
-        starting?.success(success)
+    fun startFailed() {
+        main.removeCallbacks(startupTimeout)
+        serviceRequested = false
+        val reply = starting ?: return
+        starting = null
+        val restricted = Build.VERSION.SDK_INT >= 28 &&
+            app.getSystemService(ActivityManager::class.java)?.isBackgroundRestricted == true
+        reply.error(if (restricted) "restricted" else "start", "Could not start background receiving", null)
+    }
+
+    fun started() {
+        main.removeCallbacks(startupTimeout)
+        serviceRequested = false
+        running = true
+        starting?.success(true)
         starting = null
     }
 
@@ -139,7 +168,7 @@ object ReceiverHost {
     }
 
     fun status(): Notification? {
-        if (engine == null || starting == null || !allowed()) return null
+        if (engine == null || !serviceRequested || !allowed()) return null
         val builder = notification(STATUS)
             .setContentTitle(app.applicationInfo.loadLabel(app.packageManager))
             .setContentText("Listening for files on the local network")
@@ -199,9 +228,9 @@ class ReceiveService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
             startForeground(ReceiverHost.ONGOING, requireNotNull(ReceiverHost.status()))
-            ReceiverHost.started(true)
+            ReceiverHost.started()
         } catch (_: Exception) {
-            ReceiverHost.started(false)
+            ReceiverHost.startFailed()
             stopSelf()
         }
         return START_NOT_STICKY
