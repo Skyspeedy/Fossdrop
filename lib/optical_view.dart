@@ -26,6 +26,7 @@ class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
   String? _message;
   int _next = 0, _shown = 0;
   bool _colour = false, _busy = false, _paused = false, _visible = true;
+  int _cadenceMs = 200;
 
   @override
   void initState() {
@@ -52,10 +53,7 @@ class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
       );
       if (!mounted) return;
       _stream = stream;
-      _timer = Timer.periodic(
-        const Duration(milliseconds: 200),
-        (_) => unawaited(_advance()),
-      );
+      _restartTimer();
       await _advance();
     } on FormatException catch (error) {
       if (mounted) _stop(error.message);
@@ -63,6 +61,21 @@ class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
       if (mounted)
         _stop('Could not prepare the file. Check its name and access.');
     }
+  }
+
+  void _restartTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(
+      Duration(milliseconds: _cadenceMs),
+      (_) => unawaited(_advance()),
+    );
+  }
+
+  String _estimatePass(int frames) {
+    final seconds = (frames * _cadenceMs / 1000).ceil();
+    final minutes = seconds ~/ 60;
+    final remainder = seconds % 60;
+    return minutes == 0 ? '${remainder}s' : '${minutes}m ${remainder}s';
   }
 
   Future<void> _advance() async {
@@ -151,6 +164,32 @@ class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
                           _next = 0;
                         }),
                 ),
+                DropdownButtonFormField<int>(
+                  key: ValueKey(_cadenceMs),
+                  initialValue: _cadenceMs,
+                  decoration: const InputDecoration(labelText: 'Display speed'),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 350,
+                      child: Text('Careful · 350 ms per frame'),
+                    ),
+                    DropdownMenuItem(
+                      value: 200,
+                      child: Text('Balanced · 200 ms per frame'),
+                    ),
+                    DropdownMenuItem(
+                      value: 120,
+                      child: Text('Fast · 120 ms per frame'),
+                    ),
+                  ],
+                  onChanged: _stream == null
+                      ? null
+                      : (value) {
+                          if (value == null) return;
+                          setState(() => _cadenceMs = value);
+                          _restartTimer();
+                        },
+                ),
                 RepaintBoundary(
                   child: AspectRatio(
                     aspectRatio: 1,
@@ -162,6 +201,11 @@ class _OpticalSendState extends State<OpticalSend> with WidgetsBindingObserver {
                 if (_stream != null && _modules != null)
                   Text(
                     'Looping blocks ${_shown + 1}–${min(_shown + (_colour ? 3 : 1), _stream!.count)} of ${_stream!.count} · No delivery receipt',
+                    textAlign: TextAlign.center,
+                  ),
+                if (_stream != null)
+                  Text(
+                    'Estimated one-pass display time: ${_estimatePass(_stream!.count)}. Camera retries can take longer.',
                     textAlign: TextAlign.center,
                   ),
               ],
@@ -265,6 +309,9 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
   final _interval = Stopwatch()..start();
   bool _colour = false, _decoding = false, _saving = false, _visible = true;
   int _generation = 0;
+  int _profileSamples = 0;
+  double? _decodeAverageMs;
+  String? _cameraResolution;
 
   @override
   void initState() {
@@ -298,14 +345,34 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
                 .where((item) => item.lensDirection == CameraLensDirection.back)
                 .firstOrNull ??
             cameras.first;
-        next = CameraController(
-          camera,
+        Object? lastError;
+        for (final preset in const [
           ResolutionPreset.high,
-          enableAudio: false,
-          imageFormatGroup: ImageFormatGroup.yuv420,
-        );
-        await next.initialize();
+          ResolutionPreset.medium,
+          ResolutionPreset.low,
+        ]) {
+          final candidate = CameraController(
+            camera,
+            preset,
+            enableAudio: false,
+            imageFormatGroup: ImageFormatGroup.yuv420,
+          );
+          try {
+            await candidate.initialize();
+            next = candidate;
+            break;
+          } catch (error) {
+            lastError = error;
+            await candidate.dispose();
+          }
+        }
+        if (next == null)
+          throw lastError ?? StateError('No supported camera resolution');
         if (token != _generation || !mounted) return;
+        final size = next.value.previewSize;
+        if (size != null) {
+          _cameraResolution = '${size.width.round()} × ${size.height.round()}';
+        }
         await next.startImageStream((image) => unawaited(_scan(image, token)));
         if (token != _generation || !mounted) return;
         final active = next;
@@ -333,7 +400,7 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
         _decoding ||
         _file != null ||
         _error != null ||
-        _interval.elapsedMilliseconds < 100)
+        _interval.elapsedMilliseconds < _sampleIntervalMs)
       return;
     _interval.reset();
     _decoding = true;
@@ -350,6 +417,11 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
           ),
       ];
       final packets = await readOpticalFrame(width, height, planes, colour);
+      final elapsed = _interval.elapsedMilliseconds;
+      _decodeAverageMs = _decodeAverageMs == null
+          ? elapsed.toDouble()
+          : (_decodeAverageMs! * .75 + elapsed * .25);
+      _profileSamples++;
       if (!mounted || token != _generation || collector != _collector) return;
       final before = collector.done;
       for (final packet in packets) {
@@ -363,7 +435,7 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
           return;
         }
       }
-      if (before != collector.done) setState(() {});
+      if (before != collector.done || _profileSamples == 5) setState(() {});
     } catch (error) {
       if (!mounted || token != _generation) return;
       setState(
@@ -375,6 +447,18 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
     } finally {
       _decoding = false;
     }
+  }
+
+  int get _sampleIntervalMs =>
+      ((_decodeAverageMs ?? 50) * .4).round().clamp(25, 140);
+
+  String? get _speedRecommendation {
+    if (_profileSamples < 5 || _decodeAverageMs == null) return null;
+    if (_decodeAverageMs! < 45)
+      return 'Scanner profile: fast. Sender can try Fast (120 ms/frame).';
+    if (_decodeAverageMs! > 110)
+      return 'Scanner profile: limited. Ask sender to use Careful (350 ms/frame) and monochrome.';
+    return 'Scanner profile: balanced. Ask sender to use Balanced (200 ms/frame).';
   }
 
   Future<void> _save() async {
@@ -449,6 +533,18 @@ class _OpticalScanState extends State<OpticalScan> with WidgetsBindingObserver {
                 value: _colour,
                 onChanged: (value) => setState(() => _colour = value),
               ),
+              if (_speedRecommendation case final recommendation?)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(recommendation, textAlign: TextAlign.center),
+                  ),
+                ),
+              if (_cameraResolution case final resolution?)
+                Text(
+                  'Camera profile · $resolution pixels',
+                  textAlign: TextAlign.center,
+                ),
               if (_camera case final camera?)
                 CameraPreview(camera)
               else

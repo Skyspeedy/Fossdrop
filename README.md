@@ -77,16 +77,19 @@ resets when the app process restarts.
 2. On the sender choose a file and **Send directly by QR**. On Android choose
    **Receive by QR** and allow camera access. No paired-device selection is needed.
 3. Fit the full QR in view. Turn on **Multicolour** on both screens to use the
-   three-layer mode. Switching modes keeps already collected blocks.
+   three-layer mode. The sender can choose careful, balanced or fast display
+   pacing; the scanner profiles decode time and suggests a pacing. Switching
+   modes keeps already collected blocks.
 4. Keep the sender's display open until the receiver verifies the file. Accept
    the confirmation to save it in **Recently received**. Transfers expire after
    five minutes. The limit is 128 KiB; use IP sharing for larger files and a
    sender-visible delivery status.
 
-The faster carousel uses 280 data bytes per QR block and advances every 200 ms.
-Its idealized payload ceiling is about 1.4 kB/s monochrome and 4.2 kB/s in the
-three-layer colour mode, before metadata and missed camera frames. Those are
-design-rate estimates, **not measured camera speeds**. Real-camera transfer
+The carousel uses 280 data bytes per QR block. Its displayed one-pass time is
+an estimate based on the selected pacing; camera retries can take longer. The
+idealized payload ceiling at balanced pacing is about 1.4 kB/s monochrome and
+4.2 kB/s in the three-layer colour mode, before metadata and missed camera
+frames. Those are design-rate estimates, **not measured camera speeds**. Real-camera transfer
 success and speed remain **UNVERIFIED**. The
 [camera benchmark](docs/qr-benchmark.md) describes how to compare verified file
 bytes per second in matched trials.
@@ -95,7 +98,9 @@ bytes per second in matched trials.
 
 **Send → File** and **Send → Image** open a folder-and-file picker inside
 FossDrop. Choose **Add location** to grant a local folder, navigate folders,
-and select a file; **Remove folder access** revokes that grant. **Browse all
+and select a file; enable multi-select to send several files together. Folder
+search and sorting, session-only favorites, file details, text/image preview,
+and Android **Open with…** are available in the browser. **Remove folder access** revokes that grant. **Browse all
 files with Android** opens the system picker for locations not granted to the
 in-app browser. The browser shows folders and files without thumbnails. When
 Android replaces the FossDrop activity while its picker is open, the retained

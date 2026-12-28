@@ -105,7 +105,7 @@ void main() {
     expect(session.requests.values.single.detail, confirmation[4]);
     peer.call(['reply', confirmation[1], 'yes']);
     await tester.tap(find.text('Confirm'));
-    final paired = await event('paired');
+    await event('paired');
     await until(() => session.peers.containsKey(route.pin), 'trust');
     expect(session.peers[route.pin]!.auto, isFalse);
 

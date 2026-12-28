@@ -123,6 +123,14 @@ internal object FileAccess {
                         stage(doc, result)
                         return@execute
                     }
+                    "openEntry" -> {
+                        val doc = Docs.buildDocumentUriUsingTree(root(requireNotNull(tree)), requireNotNull(id))
+                        val mime = resolver.getType(doc) ?: "*/*"
+                        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(doc, mime)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                        app.startActivity(intent)
+                        null
+                    }
                     else -> error("Unknown file operation")
                 }
                 main.post { result.success(value) }

@@ -72,6 +72,7 @@ class Session extends ChangeNotifier {
   String? message;
   String? code;
   Source? sharing;
+  List<Source> sharingBatch = [];
   late final Directory _drafts;
   bool opticalEnabled = false;
   bool _savingOptical = false;
@@ -457,7 +458,15 @@ class Session extends ChangeNotifier {
 
   void select(Source? source) {
     if (sharing != source) unawaited(sharing?.discardDraft());
+    sharingBatch = [];
     sharing = source;
+    _change();
+  }
+
+  void selectMany(List<Source> sources) {
+    if (sharing != null) unawaited(sharing!.discardDraft());
+    sharing = null;
+    sharingBatch = List.unmodifiable(sources);
     _change();
   }
 
@@ -629,6 +638,17 @@ class Session extends ChangeNotifier {
     }
   }
 
+  void sendMany(String pin, List<Source> sources) {
+    for (final source in sources) {
+      send(pin, source);
+    }
+    if (identical(sharingBatch, sources) ||
+        sharingBatch.length == sources.length) {
+      sharingBatch = [];
+      _change();
+    }
+  }
+
   @override
   void dispose() {
     _disposed = true;
@@ -639,6 +659,7 @@ class Session extends ChangeNotifier {
     discovery.close();
     _engine.close();
     unawaited(sharing?.discardDraft());
+    sharingBatch = [];
     for (final row in transfers.values) {
       unawaited(row.source?.discardDraft());
     }

@@ -25,6 +25,20 @@ class _FileBrowserState extends State<FileBrowser> {
   List<_Entry> _entries = [];
   bool _loading = true, _picking = false, _limited = false;
   String? _error;
+  final _search = TextEditingController();
+  final _favorites = <String>{};
+  final _selected = <String>{};
+  bool _showFavorites = false;
+  bool _descending = false;
+  bool _multiSelect = false;
+
+  String _key(_Entry item) => '${_trail.first.id}|${item.id}';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -107,18 +121,125 @@ class _FileBrowserState extends State<FileBrowser> {
               'id': entry.id,
             }));
       if (!mounted || source == null) return;
-      Navigator.pop(
-        context,
+      Navigator.pop<List<Source>>(context, [
         source is Source
             ? source
             : Source.android(source as Map<Object?, Object?>),
-      );
+      ]);
     } catch (_) {
       if (mounted)
         setState(
           () =>
               _error = 'Could not read the file. Check access and free space.',
         );
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  Future<void> _chooseSelected() async {
+    if (_selected.isEmpty) return;
+    setState(() {
+      _picking = true;
+      _error = null;
+    });
+    try {
+      final sources = <Source>[];
+      for (final item in _entries.where(
+        (item) => _selected.contains(item.id),
+      )) {
+        final raw = await platform.invokeMapMethod<Object?, Object?>(
+          'folderPick',
+          {'tree': _trail.first.id, 'id': item.id},
+        );
+        if (raw == null)
+          throw StateError('Selected file is no longer available');
+        sources.add(Source.android(raw));
+      }
+      if (mounted) Navigator.pop<List<Source>>(context, sources);
+    } catch (_) {
+      if (mounted)
+        setState(
+          () => _error =
+              'Could not read the selected files. Check access and free space.',
+        );
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  Future<void> _details(_Entry item) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(item.name),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(item.folder ? 'Folder' : 'File'),
+            if (!item.folder)
+              Text('Size: ${item.size < 0 ? 'Unknown' : fileSize(item.size)}'),
+            Text('Location: ${_trail.map((e) => e.name).join(' / ')}'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _preview(_Entry item) async {
+    if (item.folder) return;
+    setState(() => _picking = true);
+    try {
+      final raw = await platform.invokeMapMethod<Object?, Object?>(
+        'folderPick',
+        {'tree': _trail.first.id, 'id': item.id},
+      );
+      if (!mounted || raw == null) return;
+      final source = Source.android(raw);
+      if (source.kind == ContentKind.text) {
+        final text = await source.readText();
+        if (!mounted) return;
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(source.name),
+            scrollable: true,
+            content: SelectableText(text),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
+        );
+      } else {
+        final bytes = await previewImage(source.path);
+        if (!mounted) return;
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(source.name),
+            content: Image.memory(bytes, fit: BoxFit.contain),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted)
+        setState(() => _error = 'Preview is unavailable for this file.');
     } finally {
       if (mounted) setState(() => _picking = false);
     }
@@ -151,21 +272,50 @@ class _FileBrowserState extends State<FileBrowser> {
     }
   }
 
+  Future<void> _open(_Entry item) async {
+    try {
+      await platform.invokeMethod<void>('openEntry', {
+        'tree': _trail.first.id,
+        'id': item.id,
+      });
+    } on PlatformException {
+      if (mounted)
+        setState(() => _error = 'No Android app can open this file.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.session,
     builder: (context, _) {
       final busy = _loading || _picking;
       final root = _trail.isEmpty;
-      final items = _entries
-          .where(
-            (item) =>
-                item.folder ||
-                !widget.images ||
-                item.image ||
-                kindOf(item.name) == ContentKind.image,
-          )
-          .toList();
+      final items =
+          _entries
+              .where(
+                (item) =>
+                    item.folder ||
+                    !widget.images ||
+                    item.image ||
+                    kindOf(item.name) == ContentKind.image,
+              )
+              .where(
+                (item) => item.name.toLowerCase().contains(
+                  _search.text.toLowerCase(),
+                ),
+              )
+              .where(
+                (item) => !_showFavorites || _favorites.contains(_key(item)),
+              )
+              .toList()
+            ..sort((a, b) {
+              final folder = a.folder == b.folder ? 0 : (a.folder ? -1 : 1);
+              if (folder != 0) return folder;
+              final order = a.name.toLowerCase().compareTo(
+                b.name.toLowerCase(),
+              );
+              return _descending ? -order : order;
+            });
       return PopScope(
         canPop: root && !_picking,
         onPopInvokedWithResult: (didPop, _) {
@@ -177,6 +327,36 @@ class _FileBrowserState extends State<FileBrowser> {
                 ? null
                 : BackButton(onPressed: busy ? null : () => _go(null)),
             title: Text(root ? 'Choose from locations' : _trail.last.name),
+            actions: [
+              if (!root)
+                IconButton(
+                  tooltip: _showFavorites ? 'Show all files' : 'Show favorites',
+                  icon: Icon(_showFavorites ? Icons.star : Icons.star_outline),
+                  onPressed: () =>
+                      setState(() => _showFavorites = !_showFavorites),
+                ),
+              if (!root)
+                IconButton(
+                  tooltip: _descending ? 'Sort ascending' : 'Sort descending',
+                  icon: const Icon(Icons.sort_by_alpha),
+                  onPressed: () => setState(() => _descending = !_descending),
+                ),
+              if (!root)
+                IconButton(
+                  tooltip: _multiSelect
+                      ? 'Select one file'
+                      : 'Select multiple files',
+                  icon: Icon(
+                    _multiSelect ? Icons.check_box : Icons.library_add_check,
+                  ),
+                  onPressed: busy
+                      ? null
+                      : () => setState(() {
+                          _multiSelect = !_multiSelect;
+                          _selected.clear();
+                        }),
+                ),
+            ],
           ),
           body: SafeArea(
             child: CustomScrollView(
@@ -217,6 +397,26 @@ class _FileBrowserState extends State<FileBrowser> {
                             ),
                           ),
                       ],
+                      if (!root)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                          child: TextField(
+                            controller: _search,
+                            decoration: InputDecoration(
+                              prefixIcon: const Icon(Icons.search),
+                              hintText: 'Search this folder',
+                              suffixIcon: IconButton(
+                                tooltip: 'Clear search',
+                                icon: const Icon(Icons.clear),
+                                onPressed: () {
+                                  _search.clear();
+                                  setState(() {});
+                                },
+                              ),
+                            ),
+                            onChanged: (_) => setState(() {}),
+                          ),
+                        ),
                       if (_error case final error?)
                         ListTile(title: Text(error)),
                       if (busy) const LinearProgressIndicator(),
@@ -224,6 +424,20 @@ class _FileBrowserState extends State<FileBrowser> {
                         const ListTile(
                           subtitle: Text(
                             'Showing up to 1,000 entries. Use Android’s picker for the full folder.',
+                          ),
+                        ),
+                      if (_multiSelect && !root)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          child: FilledButton.icon(
+                            onPressed: busy || _selected.isEmpty
+                                ? null
+                                : _chooseSelected,
+                            icon: const Icon(Icons.send),
+                            label: Text('Share ${_selected.length} selected'),
                           ),
                         ),
                       if (!busy && !root && items.isEmpty)
@@ -239,12 +453,24 @@ class _FileBrowserState extends State<FileBrowser> {
                   itemCount: root ? 0 : items.length,
                   itemBuilder: (context, index) {
                     final item = items[index];
+                    final selected = _selected.contains(item.id);
                     return ListTile(
-                      leading: Icon(
-                        item.folder
-                            ? Icons.folder_outlined
-                            : Icons.insert_drive_file_outlined,
-                      ),
+                      leading: item.folder
+                          ? const Icon(Icons.folder_outlined)
+                          : _multiSelect
+                          ? Checkbox(
+                              value: selected,
+                              onChanged: busy
+                                  ? null
+                                  : (_) => setState(() {
+                                      if (selected) {
+                                        _selected.remove(item.id);
+                                      } else {
+                                        _selected.add(item.id);
+                                      }
+                                    }),
+                            )
+                          : const Icon(Icons.insert_drive_file_outlined),
                       title: Text(item.name),
                       subtitle: !item.folder && item.size >= 0
                           ? Text(fileSize(item.size))
@@ -253,7 +479,55 @@ class _FileBrowserState extends State<FileBrowser> {
                           ? null
                           : item.folder
                           ? () => _go((id: item.id, name: item.name))
+                          : _multiSelect
+                          ? () => setState(() {
+                              if (selected) {
+                                _selected.remove(item.id);
+                              } else {
+                                _selected.add(item.id);
+                              }
+                            })
                           : () => _choose(item),
+                      onLongPress: busy || item.folder
+                          ? null
+                          : () => _preview(item),
+                      trailing: item.folder
+                          ? null
+                          : PopupMenuButton<String>(
+                              onSelected: (action) {
+                                if (action == 'favorite')
+                                  setState(() {
+                                    final key = _key(item);
+                                    if (!_favorites.add(key))
+                                      _favorites.remove(key);
+                                  });
+                                if (action == 'details') _details(item);
+                                if (action == 'preview') _preview(item);
+                                if (action == 'open') _open(item);
+                              },
+                              itemBuilder: (context) => [
+                                PopupMenuItem(
+                                  value: 'favorite',
+                                  child: Text(
+                                    _favorites.contains(_key(item))
+                                        ? 'Remove favorite'
+                                        : 'Add favorite',
+                                  ),
+                                ),
+                                const PopupMenuItem(
+                                  value: 'preview',
+                                  child: Text('Preview'),
+                                ),
+                                const PopupMenuItem(
+                                  value: 'open',
+                                  child: Text('Open with…'),
+                                ),
+                                const PopupMenuItem(
+                                  value: 'details',
+                                  child: Text('Details'),
+                                ),
+                              ],
+                            ),
                     );
                   },
                 ),

@@ -193,15 +193,21 @@ class _HomeState extends State<Home> {
         return;
       }
       final images = kind == ContentKind.image;
-      final source = Platform.isAndroid
-          ? await Navigator.push<Source>(
+      final sources = Platform.isAndroid
+          ? await Navigator.push<List<Source>>(
               context,
               MaterialPageRoute(
                 builder: (_) => FileBrowser(model, images: images),
               ),
             )
-          : await chooseFile(images: images);
-      if (mounted && source != null) model.select(source);
+          : [if (await chooseFile(images: images) case final source?) source];
+      if (mounted && sources != null && sources.isNotEmpty) {
+        if (sources.length == 1) {
+          model.select(sources.single);
+        } else {
+          model.selectMany(sources);
+        }
+      }
     } catch (_) {
       if (mounted)
         model.notice('Could not read the file. Check access and free space.');
@@ -372,12 +378,20 @@ class _HomeState extends State<Home> {
             : 'Offline'} · ${peer.auto ? 'Auto-accept' : 'Ask first'}',
       ),
       onTap: selected != null && online
-          ? () => model.send(peer.pin, selected)
+          ? () => model.sharingBatch.isNotEmpty
+                ? model.sendMany(peer.pin, model.sharingBatch)
+                : model.send(peer.pin, selected)
           : () => settings(peer),
       trailing: selected != null && online
           ? FilledButton(
-              onPressed: () => model.send(peer.pin, selected),
-              child: const Text('Send'),
+              onPressed: () => model.sharingBatch.isNotEmpty
+                  ? model.sendMany(peer.pin, model.sharingBatch)
+                  : model.send(peer.pin, selected),
+              child: Text(
+                model.sharingBatch.isEmpty
+                    ? 'Send'
+                    : 'Send ${model.sharingBatch.length}',
+              ),
             )
           : IconButton(
               tooltip: 'Device settings',
@@ -392,6 +406,7 @@ class _HomeState extends State<Home> {
     final nearby = model.peers.values.where((p) => routes.containsKey(p.pin));
     final offline = model.peers.values.where((p) => !routes.containsKey(p.pin));
     final source = model.sharing;
+    final batch = model.sharingBatch;
     return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -400,7 +415,9 @@ class _HomeState extends State<Home> {
             children: [
               Expanded(
                 child: Text(
-                  source == null ? 'Nearby devices' : 'Choose a device',
+                  source == null && batch.isEmpty
+                      ? 'Nearby devices'
+                      : 'Choose a device',
                   style: heading,
                 ),
               ),
@@ -413,7 +430,7 @@ class _HomeState extends State<Home> {
               ),
             ],
           ),
-          if (source != null)
+          if (source != null || batch.isNotEmpty)
             Container(
               padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
               decoration: BoxDecoration(
@@ -422,16 +439,21 @@ class _HomeState extends State<Home> {
               ),
               child: Row(
                 children: [
-                  Icon(contentIcons[source.kind], color: teal),
+                  Icon(
+                    source == null
+                        ? Icons.library_books
+                        : contentIcons[source.kind],
+                    color: teal,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      source.name,
+                      source?.name ?? '${batch.length} files selected',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  if (source.kind != ContentKind.file)
+                  if (source != null && source.kind != ContentKind.file)
                     IconButton(
                       tooltip: 'Preview selection',
                       onPressed: () => preview(source),
@@ -445,7 +467,7 @@ class _HomeState extends State<Home> {
                 ],
               ),
             ),
-          if (source != null && model.opticalEnabled)
+          if (source != null && batch.isEmpty && model.opticalEnabled)
             OutlinedButton.icon(
               onPressed: () => optical(source: source),
               icon: const Icon(Icons.qr_code),
@@ -484,7 +506,8 @@ class _HomeState extends State<Home> {
                 ],
               ),
             ),
-          for (final peer in nearby) peerRow(peer, true, source),
+          for (final peer in nearby)
+            peerRow(peer, true, source ?? batch.firstOrNull),
           if (offline.isNotEmpty) ...[
             TextButton.icon(
               onPressed: () => setState(() => managing = !managing),
@@ -492,7 +515,8 @@ class _HomeState extends State<Home> {
               label: Text('Offline devices (${offline.length})'),
             ),
             if (managing)
-              for (final peer in offline) peerRow(peer, false, source),
+              for (final peer in offline)
+                peerRow(peer, false, source ?? batch.firstOrNull),
           ],
           const SizedBox(height: 8),
           OutlinedButton.icon(
@@ -882,7 +906,11 @@ class _HomeState extends State<Home> {
         );
       }
       return PopScope(
-        canPop: request == null && !model.pairing && model.sharing == null,
+        canPop:
+            request == null &&
+            !model.pairing &&
+            model.sharing == null &&
+            model.sharingBatch.isEmpty,
         onPopInvokedWithResult: (didPop, _) {
           if (didPop || request != null) return;
           if (model.pairing) {
