@@ -102,8 +102,17 @@ Tap **Files** below **Send** on the home screen to open FossDrop's file manager.
 On Android 11+, **Internal storage** opens Android's optional all-files access
 setting. Allow access and return to browse shared storage directly. Android
 still protects private app data. Alternatively, choose **Add location** to
-grant just a local folder. Navigate folders
-and select a file; enable multi-select to send several files together. Batches send one file at a time. Changing folders clears the selection.
+grant just a local folder. Navigate folders and select a file; enable multi-select
+to send several files together. Batches send one file at a time. Changing
+folders clears the selection.
+
+Tap **⋮** beside a file for **Rename**, **Copy**, **Move** or **Delete**.
+For copy or move, browse to the destination (use Back to go up a level) and
+tap **Copy here** or **Move here**. Copying in the same folder asks for a new
+name. Existing files are not replaced. Delete requires confirmation and cannot
+be undone in FossDrop. For older read-only grants, try **Add location** again
+to request write access. Some providers only support reading.
+
 Use the star and history buttons to filter the current folder by favorites or
 recent picks (last 20 per location, newest first). Both persist locally.
 Folder search and sorting, file details, bounded text/image preview and Android

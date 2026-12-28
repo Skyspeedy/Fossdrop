@@ -50,6 +50,10 @@ class MainActivity : FlutterActivity() {
                 result.success(SharedStorage.allowed())
                 return@setMethodCallHandler
             }
+            if (call.method == "editFile") {
+                FileAccess.edit(call, result)
+                return@setMethodCallHandler
+            }
             if (response != null || FileAccess.pick != null || FileAccess.folder != null || FileAccess.settings != null) {
                 result.error("busy", "Finish the current selection first", null)
                 return@setMethodCallHandler
@@ -78,7 +82,8 @@ class MainActivity : FlutterActivity() {
                         FileAccess.folder = result
                         launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
                             putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                         }, FOLDER)
                     }
                     "save" -> {

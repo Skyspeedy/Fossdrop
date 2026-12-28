@@ -20,6 +20,7 @@ class FileBrowser extends StatefulWidget {
 
 typedef _Folder = ({String id, String name});
 typedef _Entry = ({String id, String name, bool folder, bool image, int size});
+typedef _Origin = ({String tree, String? parent, _Entry item});
 
 class _FileBrowserState extends State<FileBrowser> {
   static const _storage = (id: 'shared:primary', name: 'Internal storage');
@@ -36,6 +37,11 @@ class _FileBrowserState extends State<FileBrowser> {
   bool _showFavorites = false, _showRecent = false;
   bool _descending = false;
   bool _multiSelect = false;
+  bool _writable = false;
+  ({String action, _Origin origin})? _pending;
+  String? get _directory => _trail.length > 1 ? _trail.last.id : null;
+  _Origin _origin(_Entry item) =>
+      (tree: _trail.first.id, parent: _directory, item: item);
 
   Future<void> _toggleFavorite(_Entry item) async {
     setState(() => _picking = true);
@@ -75,6 +81,7 @@ class _FileBrowserState extends State<FileBrowser> {
       _error = null;
       _entries = [];
       _limited = false;
+      _writable = false;
     });
     try {
       if (_trail.isEmpty) {
@@ -98,6 +105,7 @@ class _FileBrowserState extends State<FileBrowser> {
         );
         if (!mounted) return;
         _limited = list?['limited'] == true;
+        _writable = list?['writable'] == true;
         _favorites
           ..clear()
           ..addAll((list?['favorites'] as List? ?? []).whereType<String>());
@@ -341,12 +349,199 @@ class _FileBrowserState extends State<FileBrowser> {
     }
   }
 
+  Future<String?> _askName(String name, {bool copy = false}) async {
+    final form = GlobalKey<FormState>();
+    final dot = name.lastIndexOf('.');
+    final split = dot > 0 ? dot : name.length;
+    var value = copy
+        ? '${name.substring(0, split)} (copy)${name.substring(split)}'
+        : name;
+    return showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(copy ? 'Name the copy' : 'Rename file'),
+        scrollable: true,
+        content: Form(
+          key: form,
+          child: TextFormField(
+            autofocus: true,
+            initialValue: value,
+            decoration: const InputDecoration(labelText: 'File name'),
+            onChanged: (text) => value = text,
+            validator: (text) {
+              final next = text?.trim() ?? '';
+              if (next.isEmpty ||
+                  next == '.' ||
+                  next == '..' ||
+                  RegExp(r'[/\\\x00-\x1f]').hasMatch(next)) {
+                return 'Enter a valid file name';
+              }
+              if (next == name) return 'Enter a different name';
+              return null;
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate())
+                Navigator.pop(context, value.trim());
+            },
+            child: Text(copy ? 'Copy' : 'Rename'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _edit(String action, _Origin origin) async {
+    if (_loading || _picking) return;
+    final item = origin.item;
+    final sameFolder =
+        origin.tree == _trail.first.id && origin.parent == _directory;
+    String? newName;
+    if (action == 'rename' || (action == 'copy' && sameFolder)) {
+      newName = await _askName(item.name, copy: action == 'copy');
+      if (!mounted || newName == null) return;
+    } else if (action == 'delete') {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Delete file?'),
+          scrollable: true,
+          content: Text(
+            'Delete “${item.name}” from ${_trail.last.name}? FossDrop cannot undo this.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error,
+              ),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Delete'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+    }
+    setState(() {
+      _picking = true;
+      _error = null;
+    });
+    try {
+      await platform.invokeMethod<String>('editFile', {
+        'action': action,
+        'tree': origin.tree,
+        'parent': origin.parent,
+        'id': item.id,
+        'name': item.name,
+        if (newName != null) 'newName': newName,
+        if (action == 'delete') 'confirmed': true,
+        if (action == 'copy' || action == 'move') ...{
+          'destination': _trail.first.id,
+          'directory': _directory,
+        },
+      });
+      if (!mounted) return;
+      _pending = null;
+      _selected.clear();
+      _search.clear();
+      final message = switch (action) {
+        'rename' => 'File renamed',
+        'copy' => 'File copied',
+        'move' => 'File moved',
+        _ => 'File deleted',
+      };
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+      await _load();
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      final message = error.message ?? 'Could not complete the file operation.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+      await _load();
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  void _destination(String action, _Entry item) {
+    setState(() {
+      _pending = (action: action, origin: _origin(item));
+      _multiSelect = _showFavorites = _showRecent = false;
+      _search.clear();
+      _selected.clear();
+    });
+  }
+
+  Widget? _destinationBar(bool busy) {
+    final pending = _pending;
+    if (pending == null) return null;
+    final move = pending.action == 'move';
+    final same =
+        _trail.isNotEmpty &&
+        pending.origin.tree == _trail.first.id &&
+        pending.origin.parent == _directory;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '${move ? 'Move' : 'Copy'} ${pending.origin.item.name}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Text(
+              _trail.isEmpty || (move && same)
+                  ? 'Choose a destination folder'
+                  : _trail.map((e) => e.name).join(' / '),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              children: [
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () => setState(() => _pending = null),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: busy || !_writable || (move && same)
+                      ? null
+                      : () => _edit(pending.action, pending.origin),
+                  child: Text(move ? 'Move here' : 'Copy here'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.session,
     builder: (context, _) {
       final busy = _loading || _picking;
       final root = _trail.isEmpty;
+      final choosing = _pending != null;
       final items =
           _entries
               .where(
@@ -388,7 +583,7 @@ class _FileBrowserState extends State<FileBrowser> {
               root ? (widget.images ? 'Images' : 'Files') : _trail.last.name,
             ),
             actions: [
-              if (!root)
+              if (!root && !choosing)
                 IconButton(
                   tooltip: _showFavorites ? 'Show all files' : 'Show favorites',
                   icon: Icon(_showFavorites ? Icons.star : Icons.star_outline),
@@ -399,7 +594,7 @@ class _FileBrowserState extends State<FileBrowser> {
                           _showFavorites = !_showFavorites;
                         }),
                 ),
-              if (!root)
+              if (!root && !choosing)
                 IconButton(
                   tooltip: _showRecent ? 'Show all files' : 'Show recent files',
                   icon: Icon(
@@ -418,7 +613,7 @@ class _FileBrowserState extends State<FileBrowser> {
                   icon: const Icon(Icons.sort_by_alpha),
                   onPressed: () => setState(() => _descending = !_descending),
                 ),
-              if (!root)
+              if (!root && !choosing)
                 IconButton(
                   tooltip: _multiSelect
                       ? 'Select one file'
@@ -435,6 +630,7 @@ class _FileBrowserState extends State<FileBrowser> {
                 ),
             ],
           ),
+          bottomNavigationBar: _destinationBar(busy),
           body: SafeArea(
             child: CustomScrollView(
               slivers: [
@@ -463,11 +659,12 @@ class _FileBrowserState extends State<FileBrowser> {
                           ),
                           onTap: busy ? null : _grant,
                         ),
-                        ListTile(
-                          leading: const Icon(Icons.open_in_new),
-                          title: const Text('Browse all files with Android'),
-                          onTap: busy ? null : () => _choose(),
-                        ),
+                        if (!choosing)
+                          ListTile(
+                            leading: const Icon(Icons.open_in_new),
+                            title: const Text('Browse all files with Android'),
+                            onTap: busy ? null : () => _choose(),
+                          ),
                         if (_roots.isEmpty && _storageAccess == null)
                           const ListTile(
                             subtitle: Text(
@@ -479,11 +676,15 @@ class _FileBrowserState extends State<FileBrowser> {
                             leading: const Icon(Icons.folder_outlined),
                             title: Text(folder.name),
                             onTap: busy ? null : () => _go(folder),
-                            trailing: IconButton(
-                              tooltip: 'Remove folder access',
-                              onPressed: busy ? null : () => _forget(folder),
-                              icon: const Icon(Icons.link_off),
-                            ),
+                            trailing: choosing
+                                ? null
+                                : IconButton(
+                                    tooltip: 'Remove folder access',
+                                    onPressed: busy
+                                        ? null
+                                        : () => _forget(folder),
+                                    icon: const Icon(Icons.link_off),
+                                  ),
                           ),
                       ],
                       if (!root)
@@ -504,6 +705,12 @@ class _FileBrowserState extends State<FileBrowser> {
                               ),
                             ),
                             onChanged: (_) => setState(() {}),
+                          ),
+                        ),
+                      if (!root && !_writable && !busy && _error == null)
+                        const ListTile(
+                          subtitle: Text(
+                            'Read only. Add this location again to request write access.',
                           ),
                         ),
                       if (_showRecent)
@@ -533,7 +740,7 @@ class _FileBrowserState extends State<FileBrowser> {
                             label: Text('Share ${_selected.length} selected'),
                           ),
                         ),
-                      if (!busy && !root && items.isEmpty)
+                      if (!busy && !root && !choosing && items.isEmpty)
                         const ListTile(
                           subtitle: Text(
                             'This folder has no selectable files.',
@@ -568,7 +775,8 @@ class _FileBrowserState extends State<FileBrowser> {
                       subtitle: !item.folder && item.size >= 0
                           ? Text(fileSize(item.size))
                           : null,
-                      onTap: busy
+                      enabled: !choosing || item.folder,
+                      onTap: busy || (choosing && !item.folder)
                           ? null
                           : item.folder
                           ? () => _go((id: item.id, name: item.name))
@@ -581,10 +789,10 @@ class _FileBrowserState extends State<FileBrowser> {
                               }
                             })
                           : () => _choose(item),
-                      onLongPress: busy || item.folder
+                      onLongPress: busy || item.folder || choosing
                           ? null
                           : () => _preview(item),
-                      trailing: item.folder
+                      trailing: item.folder || choosing
                           ? null
                           : PopupMenuButton<String>(
                               enabled: !busy,
@@ -594,6 +802,10 @@ class _FileBrowserState extends State<FileBrowser> {
                                 if (action == 'details') _details(item);
                                 if (action == 'preview') _preview(item);
                                 if (action == 'open') _open(item);
+                                if (action == 'rename' || action == 'delete')
+                                  unawaited(_edit(action, _origin(item)));
+                                if (action == 'copy' || action == 'move')
+                                  _destination(action, item);
                               },
                               itemBuilder: (context) => [
                                 PopupMenuItem(
@@ -615,6 +827,25 @@ class _FileBrowserState extends State<FileBrowser> {
                                 const PopupMenuItem(
                                   value: 'details',
                                   child: Text('Details'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'rename',
+                                  enabled: _writable,
+                                  child: const Text('Rename'),
+                                ),
+                                const PopupMenuItem(
+                                  value: 'copy',
+                                  child: Text('Copy'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'move',
+                                  enabled: _writable,
+                                  child: const Text('Move'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'delete',
+                                  enabled: _writable,
+                                  child: const Text('Delete'),
                                 ),
                               ],
                             ),

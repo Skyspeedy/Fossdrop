@@ -99,6 +99,22 @@ thumbnail directly when the codec supports it; PNG has a smaller pixel budget
 because it can require a full decode. Preview images are released when the
 dialog closes. No preview is needed to receive, verify, save or clear an item.
 
+### Android file manager
+
+The Android browser accepts individual local document trees with persisted
+read/write grants. Each action rechecks the grant. Android 11+ can also grant
+all-files access through system settings to browse primary shared storage.
+FossDrop checks this separately, uses relative paths under the canonical shared
+root, and passes a read-only content URI to the selected viewer. Direct previews
+read the original; only staged preview files are removed after viewing.
+
+The file bridge serializes edits off the UI thread. Direct moves use the file
+system's move operation; copies and provider moves stream through a 256 KiB
+buffer and check the destination SHA-256. Provider moves recheck the source
+before deletion. A failed removal may leave two copies. Single-file operations
+do not recursively delete directories. File selection and receipt remain
+separate from file management.
+
 ## Phase 4 Android radio experiments
 
 The attached Activity owns the radio channel. Permission requests occur on

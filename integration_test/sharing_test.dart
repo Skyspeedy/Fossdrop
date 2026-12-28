@@ -4,6 +4,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as image;
 import 'package:integration_test/integration_test.dart';
@@ -416,6 +417,97 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Recently picked in this folder'), findsOneWidget);
       expect(find.text(fixtureName), findsOneWidget);
+
+      // Check both document-provider IDs and direct paths. Only edit a copy.
+      Future<void> exerciseEdits(String tree, String? parent) async {
+        Future<Map<String, String>> list(String? directory) async {
+          final data = await platform.invokeMapMethod<Object?, Object?>(
+            'folderEntries',
+            {'tree': tree, 'id': directory},
+          );
+          expect(data!['writable'], isTrue);
+          return {
+            for (final row in (data['entries'] as List).cast<Map>())
+              row['name'] as String: row['id'] as String,
+          };
+        }
+
+        final initial = await list(parent);
+        final target = initial['Target']!;
+        final original = initial[fixtureName]!;
+        Future<String?> edit(
+          String action,
+          String id,
+          String name, {
+          String? newName,
+          bool inTarget = false,
+          bool confirm = false,
+        }) => platform.invokeMethod<String>('editFile', {
+          'action': action,
+          'tree': tree,
+          'id': id,
+          'name': name,
+          'parent': inTarget ? target : parent,
+          'destination': tree,
+          'directory': target,
+          'newName': newName,
+          'confirmed': confirm,
+        });
+        final copied = (await edit('copy', original, fixtureName))!;
+        await expectLater(
+          edit('copy', original, fixtureName),
+          throwsA(isA<PlatformException>()),
+        );
+        await expectLater(
+          edit(
+            'rename',
+            copied,
+            fixtureName,
+            inTarget: true,
+            newName: '../escape',
+          ),
+          throwsA(isA<PlatformException>()),
+        );
+        const renamed = 'edited.txt';
+        final changed = (await edit(
+          'rename',
+          copied,
+          fixtureName,
+          inTarget: true,
+          newName: renamed,
+        ))!;
+        expect((await list(target))[renamed], changed);
+        final moved = await platform.invokeMethod<String>('editFile', {
+          'action': 'move',
+          'tree': tree,
+          'id': changed,
+          'name': renamed,
+          'parent': target,
+          'destination': tree,
+          'directory': parent,
+        });
+        expect(await list(target), isEmpty);
+        final picked = await platform.invokeMapMethod<Object?, Object?>(
+          'folderPick',
+          {'tree': tree, 'id': moved},
+        );
+        expect(await Source.android(picked!).readText(), fixtureText);
+        await expectLater(
+          edit('delete', moved!, renamed),
+          throwsA(isA<PlatformException>()),
+        );
+        expect((await list(parent))[renamed], moved);
+        await edit('delete', moved, renamed, confirm: true);
+        expect(await list(parent), initial);
+        debugPrint(
+          'Android verified copy, collision refusal, rename, move and confirmed delete',
+        );
+      }
+
+      final grants = await platform.invokeListMethod<Map<Object?, Object?>>(
+        'folders',
+      );
+      await exerciseEdits(grants!.single['uri'] as String, null);
       await tester.pageBack();
       await until(() => folder.evaluate().isNotEmpty, 'back to locations');
       await tapVisible(find.byTooltip('Remove folder access'));
@@ -423,17 +515,29 @@ void main() {
       expect(await platform.invokeMethod<bool>('storageAccess'), isTrue);
       await tapVisible(find.text('Internal storage'));
       await until(() => folder.evaluate().isNotEmpty, 'browse shared storage');
+      debugPrint('Android listed internal storage');
       await tapVisible(folder);
       await until(
         () => find.text(fixtureName).evaluate().isNotEmpty,
         'direct listing',
       );
+      await exerciseEdits('shared:primary', '000FossDropFixture');
+      await tapVisible(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      await tapVisible(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete file?'), findsOneWidget);
+      await tapVisible(find.text('Cancel'));
+      await tester.pumpAndSettle();
       await tester.longPress(find.text(fixtureName));
       await until(
         () => find.byType(SelectableText).evaluate().isNotEmpty,
         'direct preview',
       );
-      await tapVisible(find.text('Close'));
+      // The browser keeps a progress indicator active until preview closes.
+      // Waiting for all animations here would wait on the dialog itself.
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Close').hitTestable());
       await tester.pumpAndSettle();
       await tapVisible(find.text(fixtureName));
       await until(
@@ -441,6 +545,7 @@ void main() {
         'select original after preview',
       );
       expect(await session.sharing!.readText(), fixtureText);
+      debugPrint('Android original readable after direct preview');
       session.select(null);
       await browseFiles(shortcut: true);
       await tester.pageBack();

@@ -193,7 +193,7 @@ def run():
             # Changing this app op can restart the app. Set it before launching
             # Flutter, while the installed test package is still stopped.
             adb('shell', 'appops', 'set', '--uid', PACKAGE, 'MANAGE_EXTERNAL_STORAGE', 'allow')
-            adb('shell', 'mkdir', '-p', DOCUMENTS)
+            adb('shell', 'mkdir', '-p', DOCUMENTS + '/Target')
             adb('shell', f"printf 'FossDrop picker fixture\\n' > {DOCUMENTS}/{FILENAME}")
             with tempfile.TemporaryFile(mode='w+', encoding='utf-8', errors='replace') as log:
                 if exercise(server, log):

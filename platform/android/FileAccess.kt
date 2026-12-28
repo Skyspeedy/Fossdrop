@@ -9,6 +9,7 @@ import android.os.Looper
 import android.provider.DocumentsContract as Docs
 import android.provider.DocumentsContract.Document as Doc
 import android.provider.OpenableColumns
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import java.io.File
@@ -74,7 +75,9 @@ internal object FileAccess {
         val uri = data?.data ?: return run { reply?.success(null) }
         try {
             require(Docs.isTreeUri(uri))
-            resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            require(flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+            resolver.takePersistableUriPermission(uri, flags)
             reply?.success(uri.toString())
         } catch (_: Exception) {
             reply?.error("access", "Cannot retain access to this folder", null)
@@ -104,6 +107,68 @@ internal object FileAccess {
         history.edit().putString("recent:$tree", JSONArray(ids.take(20)).toString()).apply()
     }
 
+    private fun writable(tree: Uri): Boolean = if (tree == SharedStorage.root) SharedStorage.allowed() == true
+        else resolver.persistedUriPermissions.any { it.uri == tree && it.isWritePermission }
+
+    private fun updateHistory(tree: Uri, oldId: String, destination: Uri, newId: String?) {
+        val stars = history.getStringSet("stars:$tree", emptySet()).orEmpty().toMutableSet()
+        val ids = recents(tree)
+        val index = ids.indexOf(oldId)
+        val starred = stars.remove(oldId)
+        val editor = history.edit()
+        if (index >= 0) ids.removeAt(index)
+        if (newId != null) {
+            if (destination == tree) {
+                if (starred) stars.add(newId)
+                if (index >= 0) ids.add(index, newId)
+            } else {
+                if (index >= 0) remember(destination, newId)
+                if (starred) {
+                    val key = "stars:$destination"
+                    editor.putStringSet(key, history.getStringSet(key, emptySet()).orEmpty() + newId)
+                }
+            }
+        }
+        editor.putStringSet("stars:$tree", stars).putString("recent:$tree", JSONArray(ids).toString()).apply()
+    }
+
+    fun edit(call: MethodCall, result: MethodChannel.Result) {
+        worker.execute {
+            try {
+                val action = requireNotNull(call.argument<String>("action"))
+                val tree = root(requireNotNull(call.argument<String>("tree")))
+                val id = requireNotNull(call.argument<String>("id"))
+                val name = requireNotNull(call.argument<String>("name"))
+                val from = FileLocation(resolver, tree, call.argument("parent"))
+                val destination = if (action == "copy" || action == "move")
+                    root(requireNotNull(call.argument<String>("destination"))) else tree
+                if (!writable(destination) || (action != "copy" && !writable(tree)))
+                    throw FileActionError("Read-only location. Add the folder again with write access.")
+                from.checkFile(id, name)
+                val newId = when (action) {
+                    "rename" -> from.rename(id, requireNotNull(call.argument<String>("newName")))
+                    "delete" -> {
+                        require(call.argument<Boolean>("confirmed") == true)
+                        from.delete(id)
+                        null
+                    }
+                    "copy", "move" -> {
+                        val target = FileLocation(resolver, destination, call.argument("directory"))
+                        val outputName = if (action == "copy") call.argument<String>("newName") ?: name else name
+                        from.transfer(id, outputName, target, action == "move")
+                    }
+                    else -> error("Unknown action")
+                }
+                if (action != "copy") updateHistory(tree, id, destination, newId)
+                main.post { result.success(newId) }
+            } catch (error: FileActionError) {
+                main.post { result.error("edit", error.message, null) }
+            } catch (_: Exception) {
+                main.post { result.error("edit", "Could not finish. Check folder permissions, file name and free space.", null) }
+            }
+        }
+    }
+
     fun browse(method: String, tree: String?, id: String?, result: MethodChannel.Result) {
         worker.execute {
             try {
@@ -121,7 +186,7 @@ internal object FileAccess {
                         val limited = if (root == SharedStorage.root) SharedStorage.list(id, rows)
                             else listDocuments(root, id, rows)
                         val stars = history.getStringSet("stars:$root", emptySet()).orEmpty()
-                        mapOf("entries" to rows, "limited" to limited,
+                        mapOf("entries" to rows, "limited" to limited, "writable" to writable(root),
                             "favorites" to rows.mapNotNull { it["id"] as? String }.filter { it in stars },
                             "recents" to recents(root))
                     }
@@ -137,7 +202,9 @@ internal object FileAccess {
                     }
                     "forgetFolder" -> {
                         val root = root(requireNotNull(tree))
-                        resolver.releasePersistableUriPermission(root, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            (if (writable(root)) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+                        resolver.releasePersistableUriPermission(root, flags)
                         history.edit().remove("stars:$root").remove("recent:$root").apply()
                         null
                     }

@@ -106,7 +106,10 @@ synthetic camera frames do not count as real phones.
   alongside individual folder grants. AOSP integration exercises direct listing,
   preview and selection after removing a grant. The settings UI and physical
   phones are **UNVERIFIED**.
-- [ ] Add rename, copy, move and delete with confirmation to the file manager.
+- [x] File menu: rename, copy, move and confirmed delete in writable Android
+  locations. `integration_test/sharing_test.dart` checks duplicate refusal,
+  original bytes, destination contents, cancellation and confirmation.
+  Physical-phone behaviour is **UNVERIFIED**.
 - [x] Implement direct file QR without pairing or connection, separate from the
   pairing QR. Automated reconstruction tests pass; physical-camera transfer is
   **UNVERIFIED**.
