@@ -179,6 +179,36 @@ class _FileBrowserState extends State<FileBrowser> {
     }
   }
 
+  Future<void> _chooseSort() async {
+    final selected = await showDialog<_FileSort>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Sort by'),
+        children: [
+          for (final sort in _FileSort.values)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, sort),
+              child: Row(
+                children: [
+                  Icon(
+                    sort == _sort
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked,
+                    color: sort == _sort
+                        ? Theme.of(context).colorScheme.primary
+                        : null,
+                  ),
+                  const SizedBox(width: 12),
+                  Text(sort.label),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (selected != null && mounted) await _setSort(selected);
+  }
+
   void _go(_Folder? folder) {
     _selected.clear();
     _search.clear();
@@ -690,20 +720,10 @@ class _FileBrowserState extends State<FileBrowser> {
                         }),
                 ),
               if (!root && !_showRecent)
-                PopupMenuButton<_FileSort>(
+                IconButton(
                   tooltip: 'Sort by',
                   icon: const Icon(Icons.sort),
-                  enabled: !busy,
-                  initialValue: _sort,
-                  onSelected: _setSort,
-                  itemBuilder: (context) => [
-                    for (final sort in _FileSort.values)
-                      CheckedPopupMenuItem(
-                        value: sort,
-                        checked: sort == _sort,
-                        child: Text(sort.label),
-                      ),
-                  ],
+                  onPressed: busy ? null : _chooseSort,
                 ),
               if (!root && !choosing)
                 IconButton(
