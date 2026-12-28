@@ -360,7 +360,9 @@ class _FileBrowserState extends State<FileBrowser> {
             leading: root
                 ? null
                 : BackButton(onPressed: busy ? null : () => _go(null)),
-            title: Text(root ? 'Choose from locations' : _trail.last.name),
+            title: Text(
+              root ? (widget.images ? 'Images' : 'Files') : _trail.last.name,
+            ),
             actions: [
               if (!root)
                 IconButton(

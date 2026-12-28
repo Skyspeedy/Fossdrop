@@ -133,27 +133,29 @@ class _HomeState extends State<Home> {
   bool dragging = false, picking = false, managing = false;
   bool _previewing = false;
 
-  Future<void> pick() async {
+  Future<void> pick({bool files = false}) async {
     setState(() => picking = true);
     try {
-      final kind = await showDialog<ContentKind>(
-        context: context,
-        builder: (context) => SimpleDialog(
-          title: const Text('What would you like to send?'),
-          children: [
-            for (final entry in const {
-              ContentKind.file: 'File',
-              ContentKind.image: 'Image',
-              ContentKind.text: 'Text',
-            }.entries)
-              ListTile(
-                leading: Icon(contentIcons[entry.key], color: teal),
-                title: Text(entry.value),
-                onTap: () => Navigator.pop(context, entry.key),
+      final kind = files
+          ? ContentKind.file
+          : await showDialog<ContentKind>(
+              context: context,
+              builder: (context) => SimpleDialog(
+                title: const Text('What would you like to send?'),
+                children: [
+                  for (final entry in const {
+                    ContentKind.file: 'File',
+                    ContentKind.image: 'Image',
+                    ContentKind.text: 'Text',
+                  }.entries)
+                    ListTile(
+                      leading: Icon(contentIcons[entry.key], color: teal),
+                      title: Text(entry.value),
+                      onTap: () => Navigator.pop(context, entry.key),
+                    ),
+                ],
               ),
-          ],
-        ),
-      );
+            );
       if (!mounted || kind == null) return;
       if (kind == ContentKind.text) {
         final form = GlobalKey<FormState>();
@@ -784,6 +786,15 @@ class _HomeState extends State<Home> {
                 ),
               ),
             ),
+            if (Platform.isAndroid && !model.pairing)
+              OutlinedButton.icon(
+                onPressed: picking ? null : () => pick(files: true),
+                icon: const Icon(Icons.folder_open),
+                label: const Text('Files'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(108, 48),
+                ),
+              ),
           ],
         ),
         const SizedBox(height: 5),

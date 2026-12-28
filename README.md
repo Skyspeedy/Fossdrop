@@ -97,8 +97,9 @@ bytes per second in matched trials.
 
 ### Choose files on Android
 
-**Send → File** and **Send → Image** open a folder-and-file picker inside
-FossDrop. Choose **Add location** to grant a local folder, navigate folders,
+Tap **Files** below **Send** on the home screen to open FossDrop's file manager.
+**Send → File** opens the same browser; **Send → Image** filters it to images.
+Choose **Add location** to grant a local folder, navigate folders,
 and select a file; enable multi-select to send several files together. Batches send one file at a time. Changing folders clears the selection.
 Use the star and history buttons to filter the current folder by favorites or
 recent picks (last 20 per location, newest first). Both persist locally.

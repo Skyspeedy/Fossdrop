@@ -350,13 +350,17 @@ void main() {
       session.select(null);
       const fixtureName = 'selection.txt';
       const fixtureText = 'FossDrop picker fixture\n';
-      Future<void> browseFiles() async {
+      Future<void> browseFiles({bool shortcut = false}) async {
         await tester.pumpAndSettle();
         await tester.drag(find.byType(ListView), const Offset(0, 1000));
         await tester.pumpAndSettle();
-        await tapVisible(find.text('Send'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('File'));
+        if (shortcut) {
+          await tapVisible(find.text('Files'));
+        } else {
+          await tapVisible(find.text('Send'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('File'));
+        }
         await tester.pumpAndSettle();
         await until(
           () => find.byType(LinearProgressIndicator).evaluate().isEmpty,
@@ -375,7 +379,7 @@ void main() {
       expect(await session.sharing!.readText(), fixtureText);
       session.select(null);
 
-      await browseFiles();
+      await browseFiles(shortcut: true);
       await tapVisible(find.text('Add location'));
       await android('folder');
       final folder = find.text('000FossDropFixture');

@@ -87,7 +87,7 @@ synthetic camera frames do not count as real phones.
    both modes. Switch away from the scanner and back mid-scan, then verify the
    saved bytes, completion rate and verified throughput.
 
-## M2: Core experience
+## M2: Core experience — current milestone
 
 - [x] Implement files, text and images with receive prompts. CI covers basic
   transfers and text staging; the current experience is **UNVERIFIED** on
@@ -97,9 +97,13 @@ synthetic camera frames do not count as real phones.
   here means the UI is away, or the desktop window is in the tray; physical
   Android lock screen, battery policy and share-sheet behaviour are **UNVERIFIED**.
 - [x] Implement built-in browsing, folder search, sorting, details, preview,
-  multi-select and sharing. Physical-phone behaviour is **UNVERIFIED**; see the
-  remaining cleanup work in M1.
-- [ ] Verify favourites and recents in the built-in picker (M1 cleanup).
+  multi-select and sharing. Add a **Files** shortcut below **Send** on Android
+  and cover both entry points in `integration_test/sharing_test.dart`.
+  Physical-phone behaviour is **UNVERIFIED**.
+- [x] [M1 AOSP CI][m1] verified favourites and recents after reopening the
+  built-in picker. Physical-phone behaviour is **UNVERIFIED**.
+- [ ] Offer direct shared storage browsing where Android permits it, alongside
+  individual folder grants.
 - [ ] Add rename, copy, move and delete with confirmation to the file manager.
 - [x] Implement direct file QR without pairing or connection, separate from the
   pairing QR. Automated reconstruction tests pass; physical-camera transfer is
