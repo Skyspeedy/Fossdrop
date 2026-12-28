@@ -5,6 +5,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'appearance.dart';
 import 'file_browser.dart';
 import 'files.dart';
 import 'image_preview.dart';
@@ -16,33 +17,26 @@ import 'session.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final name = (await rootBundle.loadString('app_name.txt')).trim();
-  runApp(App(name: name));
+  runApp(App(name: name, appearance: await AppAppearance.load()));
 }
 
-const teal = Color(0xff006c61);
-const ink = Color(0xff172f34);
-const muted = Color(0xff52686b);
-const mint = Color(0xffdef5eb);
-const paper = Color(0xfff5f8f7);
 const contentIcons = {
   ContentKind.file: Icons.insert_drive_file_outlined,
   ContentKind.text: Icons.notes,
   ContentKind.image: Icons.image_outlined,
 };
-const heading = TextStyle(
-  fontSize: 20,
-  fontWeight: FontWeight.w700,
-  color: ink,
-);
+const heading = TextStyle(fontSize: 20, fontWeight: FontWeight.w700);
 
 class App extends StatefulWidget {
-  const App({required this.name, super.key});
+  const App({required this.name, required this.appearance, super.key});
   final String name;
+  final AppAppearance appearance;
   @override
   State<App> createState() => _AppState();
 }
 
 class _AppState extends State<App> {
+  late AppAppearance _appearance = widget.appearance;
   Session? session;
   bool failed = false;
 
@@ -65,6 +59,16 @@ class _AppState extends State<App> {
     }
   }
 
+  void _openAppearance(BuildContext context) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => AppearancePage(_appearance, (value) {
+          if (mounted) setState(() => _appearance = value);
+        }),
+      ),
+    );
+  }
+
   @override
   void dispose() {
     session?.dispose();
@@ -76,16 +80,11 @@ class _AppState extends State<App> {
     return MaterialApp(
       title: widget.name,
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: teal)
-            .copyWith(primary: teal, surface: Colors.white),
-        scaffoldBackgroundColor: paper,
-        inputDecorationTheme: const InputDecorationThemeData(
-          border: OutlineInputBorder(),
-        ),
-      ),
+      theme: _appearance.theme(Brightness.light),
+      darkTheme: _appearance.theme(Brightness.dark),
+      themeMode: _appearance.mode,
       home: session != null
-          ? Home(widget.name, session!)
+          ? Home(widget.name, session!, onAppearance: _openAppearance)
           : Scaffold(
               body: Center(
                 child: failed
@@ -121,15 +120,17 @@ class _AppState extends State<App> {
 }
 
 class Home extends StatefulWidget {
-  const Home(this.title, this.model, {super.key});
+  const Home(this.title, this.model, {this.onAppearance, super.key});
   final String title;
   final Session model;
+  final ValueChanged<BuildContext>? onAppearance;
   @override
   State<Home> createState() => _HomeState();
 }
 
 class _HomeState extends State<Home> {
   Session get model => widget.model;
+  ColorScheme get colors => Theme.of(context).colorScheme;
   bool dragging = false, picking = false, managing = false;
   bool _previewing = false;
 
@@ -149,7 +150,10 @@ class _HomeState extends State<Home> {
                     ContentKind.text: 'Text',
                   }.entries)
                     ListTile(
-                      leading: Icon(contentIcons[entry.key], color: teal),
+                      leading: Icon(
+                        contentIcons[entry.key],
+                        color: colors.primary,
+                      ),
                       title: Text(entry.value),
                       onTap: () => Navigator.pop(context, entry.key),
                     ),
@@ -302,7 +306,7 @@ class _HomeState extends State<Home> {
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
             child: Text(
               'Key ${peer.pin.substring(0, 12)}',
-              style: const TextStyle(color: muted),
+              style: TextStyle(color: colors.onSurfaceVariant),
             ),
           ),
           for (final choice in {
@@ -323,7 +327,9 @@ class _HomeState extends State<Home> {
                             'ip' => Icons.lan_outlined,
                             _ => Icons.circle_outlined,
                           },
-                    color: choice.key == 'forget' ? Colors.red.shade700 : teal,
+                    color: choice.key == 'forget'
+                        ? colors.error
+                        : colors.primary,
                   ),
                   const SizedBox(width: 12),
                   Flexible(child: Text(choice.value)),
@@ -366,10 +372,12 @@ class _HomeState extends State<Home> {
       contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       leading: CircleAvatar(
         radius: 24,
-        backgroundColor: online ? mint : paper,
+        backgroundColor: online
+            ? colors.primaryContainer
+            : colors.surfaceContainer,
         child: Icon(
           peer.name.startsWith('Android') ? Icons.smartphone : Icons.laptop,
-          color: online ? teal : muted,
+          color: online ? colors.onPrimaryContainer : colors.onSurfaceVariant,
         ),
       ),
       title: Text(
@@ -440,7 +448,7 @@ class _HomeState extends State<Home> {
             Container(
               padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
               decoration: BoxDecoration(
-                color: mint,
+                color: colors.primaryContainer,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Row(
@@ -449,12 +457,13 @@ class _HomeState extends State<Home> {
                     source == null
                         ? Icons.library_books
                         : contentIcons[source.kind],
-                    color: teal,
+                    color: colors.onPrimaryContainer,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       source?.name ?? '${batch.length} files selected',
+                      style: TextStyle(color: colors.onPrimaryContainer),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -462,11 +471,13 @@ class _HomeState extends State<Home> {
                   if (source != null && source.kind != ContentKind.file)
                     IconButton(
                       tooltip: 'Preview selection',
+                      color: colors.onPrimaryContainer,
                       onPressed: () => preview(source),
                       icon: const Icon(Icons.visibility_outlined),
                     ),
                   IconButton(
                     tooltip: 'Remove selection',
+                    color: colors.onPrimaryContainer,
                     onPressed: () => model.select(null),
                     icon: const Icon(Icons.close),
                   ),
@@ -484,10 +495,14 @@ class _HomeState extends State<Home> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 22),
               child: Column(
                 children: [
-                  const CircleAvatar(
+                  CircleAvatar(
                     radius: 34,
-                    backgroundColor: mint,
-                    child: Icon(Icons.devices_rounded, size: 34, color: teal),
+                    backgroundColor: colors.primaryContainer,
+                    child: Icon(
+                      Icons.devices_rounded,
+                      size: 34,
+                      color: colors.onPrimaryContainer,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -497,7 +512,6 @@ class _HomeState extends State<Home> {
                     style: const TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w600,
-                      color: ink,
                     ),
                     textAlign: TextAlign.center,
                   ),
@@ -506,7 +520,10 @@ class _HomeState extends State<Home> {
                     model.discovery.active
                         ? 'Open ${widget.title} on both devices and connect them to the same network.'
                         : 'Refresh discovery or connect using the other device’s IP address and port.',
-                    style: const TextStyle(color: muted, height: 1.45),
+                    style: TextStyle(
+                      color: colors.onSurfaceVariant,
+                      height: 1.45,
+                    ),
                     textAlign: TextAlign.center,
                   ),
                 ],
@@ -573,17 +590,20 @@ class _HomeState extends State<Home> {
           ],
         ),
         if (model.inbox.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
             child: Text(
               'Files, images and text you receive will appear here.',
-              style: TextStyle(color: muted),
+              style: TextStyle(color: colors.onSurfaceVariant),
             ),
           ),
         for (final item in model.inbox)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: Icon(contentIcons[item.source.kind], color: teal),
+            leading: Icon(
+              contentIcons[item.source.kind],
+              color: colors.primary,
+            ),
             onTap: item.source.kind == ContentKind.file
                 ? null
                 : () => preview(item.source),
@@ -615,7 +635,7 @@ class _HomeState extends State<Home> {
           children: [
             Icon(
               row.sending ? Icons.north_east : Icons.south_west,
-              color: teal,
+              color: colors.primary,
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -656,7 +676,7 @@ class _HomeState extends State<Home> {
             row.status,
             if (row.size > 0) '${fileSize(row.done)} / ${fileSize(row.size)}',
           ].join(' · '),
-          style: const TextStyle(color: muted),
+          style: TextStyle(color: colors.onSurfaceVariant),
         ),
       ],
     ),
@@ -741,14 +761,13 @@ class _HomeState extends State<Home> {
       children: [
         Row(
           children: [
-            const Icon(Icons.water_drop_rounded, size: 32, color: teal),
+            Icon(Icons.water_drop_rounded, size: 32, color: colors.primary),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 widget.title,
                 style: const TextStyle(
                   fontSize: 25,
-                  color: ink,
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -759,13 +778,20 @@ class _HomeState extends State<Home> {
                 onPressed: () => model.showPairing(false),
                 icon: const Icon(Icons.close),
               )
-            else
+            else ...[
+              if (widget.onAppearance case final open?)
+                IconButton(
+                  tooltip: 'Appearance',
+                  onPressed: () => open(context),
+                  icon: const Icon(Icons.palette_outlined),
+                ),
               FilledButton.icon(
                 onPressed: picking ? null : pick,
                 icon: const Icon(Icons.arrow_upward_rounded),
                 label: Text(picking ? 'Choosing…' : 'Send'),
                 style: FilledButton.styleFrom(minimumSize: const Size(108, 48)),
               ),
+            ],
           ],
         ),
         const SizedBox(height: 18),
@@ -773,15 +799,15 @@ class _HomeState extends State<Home> {
           children: [
             Icon(
               discovery.active ? Icons.wifi : Icons.wifi_off,
-              color: muted,
+              color: colors.onSurfaceVariant,
               size: 18,
             ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 'This device · ${model.name}',
-                style: const TextStyle(
-                  color: muted,
+                style: TextStyle(
+                  color: colors.onSurfaceVariant,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -802,22 +828,28 @@ class _HomeState extends State<Home> {
           discovery.addresses.isEmpty
               ? 'Listening on port ${discovery.port}'
               : discovery.addresses.join('   '),
-          style: const TextStyle(color: muted, fontSize: 13),
+          style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
         ),
         const SizedBox(height: 16),
         if (model.message != null)
           Container(
             decoration: BoxDecoration(
-              color: mint,
+              color: colors.primaryContainer,
               borderRadius: BorderRadius.circular(14),
             ),
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.only(left: 16),
             child: Row(
               children: [
-                Expanded(child: Text(model.message!)),
+                Expanded(
+                  child: Text(
+                    model.message!,
+                    style: TextStyle(color: colors.onPrimaryContainer),
+                  ),
+                ),
                 IconButton(
                   tooltip: 'Dismiss',
+                  color: colors.onPrimaryContainer,
                   onPressed: () => model.notice(null),
                   icon: const Icon(Icons.close, size: 19),
                 ),
@@ -883,10 +915,10 @@ class _HomeState extends State<Home> {
             },
           ),
           if (!Platform.isAndroid)
-            const Text(
+            Text(
               'Drop a file here to choose a device.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: muted),
+              style: TextStyle(color: colors.onSurfaceVariant),
             ),
         ],
       ],
@@ -922,9 +954,14 @@ class _HomeState extends State<Home> {
             children: [
               page,
               if (dragging)
-                const ColoredBox(
-                  color: mint,
-                  child: Center(child: Text('Drop to share', style: heading)),
+                ColoredBox(
+                  color: colors.primaryContainer,
+                  child: Center(
+                    child: Text(
+                      'Drop to share',
+                      style: heading.copyWith(color: colors.onPrimaryContainer),
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -951,9 +988,9 @@ class _HomeState extends State<Home> {
               children: [
                 page,
                 if (request != null) ...[
-                  const ModalBarrier(
+                  ModalBarrier(
                     dismissible: false,
-                    color: Color(0x710c2728),
+                    color: colors.scrim.withValues(alpha: 0.48),
                   ),
                   Center(
                     child: RequestPopup(
@@ -979,10 +1016,10 @@ class Panel extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 16),
     child: Material(
-      color: Colors.white,
+      color: Theme.of(context).colorScheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(22),
-        side: const BorderSide(color: Color(0xffdfe8e5)),
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       child: Padding(padding: const EdgeInsets.all(18), child: child),
     ),
@@ -1007,7 +1044,7 @@ class RequestPopup extends StatelessWidget {
           ? Icons.verified_user_outlined
           : Icons.file_download_outlined,
       size: 36,
-      color: teal,
+      color: Theme.of(context).colorScheme.primary,
     ),
     title: Text(
       request.pairing

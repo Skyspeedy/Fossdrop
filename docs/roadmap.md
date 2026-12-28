@@ -114,6 +114,10 @@ synthetic camera frames do not count as real phones.
   to the Android folder toolbar. Save the last choice locally as the default.
   The AOSP integration test checks both storage modes and restoring the choice
   after reopening the browser. Physical-phone behaviour is **UNVERIFIED**.
+- [x] Add System, Light and Dark modes and eight colour themes. Save mode and
+  colour independently on each installation. `test/appearance_test.dart`
+  covers the live preview and preference restoration. Physical-phone behaviour
+  is **UNVERIFIED**.
 - [x] Implement direct file QR without pairing or connection, separate from the
   pairing QR. Automated reconstruction tests pass; physical-camera transfer is
   **UNVERIFIED**.
@@ -142,6 +146,9 @@ synthetic camera frames do not count as real phones.
 4. Test direct file QR offline with two unpaired phones using the
    [camera checklist](qr-benchmark.md). Record phone models, Android versions,
    permission choices, results and failures, including outstanding M1 checks.
+5. Open **Appearance** next to **Send**. Try Light and Dark with a different
+   colour theme, check the Files screen and a receive prompt, then restart to
+   check both choices persisted. Switch to System and change Android's theme.
 
 ## M3: Shared transfer format
 

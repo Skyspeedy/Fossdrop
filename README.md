@@ -41,6 +41,12 @@ is experimental and off by default.
 
 CI keeps artifacts for 14 days. Building does not publish a GitHub Release.
 
+### Appearance
+
+Tap the **Appearance** palette icon next to **Send**. Pick **System**, **Light**
+or **Dark**, and choose one of eight colour themes: Teal, Ocean, Indigo, Violet,
+Rose, Forest, Amber or Slate. Both choices are saved locally across restarts.
+
 ### Pair and send
 
 1. Open both apps on the same private IPv4 LAN. Allow the desktop app through
