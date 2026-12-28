@@ -98,12 +98,14 @@ synthetic camera frames do not count as real phones.
   Android lock screen, battery policy and share-sheet behaviour are **UNVERIFIED**.
 - [x] Implement built-in browsing, folder search, sorting, details, preview,
   multi-select and sharing. Add a **Files** shortcut below **Send** on Android
-  and cover both entry points in `integration_test/sharing_test.dart`.
+  and cover both entry points in [AOSP integration CI][files].
   Physical-phone behaviour is **UNVERIFIED**.
 - [x] [M1 AOSP CI][m1] verified favourites and recents after reopening the
   built-in picker. Physical-phone behaviour is **UNVERIFIED**.
-- [ ] Offer direct shared storage browsing where Android permits it, alongside
-  individual folder grants.
+- [x] Offer **Internal storage** on Android 11+ with optional all-files access,
+  alongside individual folder grants. AOSP integration exercises direct listing,
+  preview and selection after removing a grant. The settings UI and physical
+  phones are **UNVERIFIED**.
 - [ ] Add rename, copy, move and delete with confirmation to the file manager.
 - [x] Implement direct file QR without pairing or connection, separate from the
   pairing QR. Automated reconstruction tests pass; physical-camera transfer is
@@ -160,3 +162,4 @@ repository yet; locate it before choosing the format or migration strategy.
 [preview]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52237193808
 [m1]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52275789644
 [apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52275789644/artifacts/18042546975
+[files]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52322162545

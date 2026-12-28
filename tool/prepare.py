@@ -42,6 +42,7 @@ def android_host(host):
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application android:allowBackup="false" android:fullBackupContent="false" android:usesCleartextTraffic="false"''')
     replace(main / 'AndroidManifest.xml', '@mipmap/ic_launcher', '@drawable/launcher')
@@ -51,11 +52,18 @@ def android_host(host):
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.shared" android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared_paths" />
+        </provider>
         <service android:name=".ReceiveService" android:exported="false"
             android:foregroundServiceType="connectedDevice" android:stopWithTask="false" />
         <receiver android:name=".OfferAction" android:exported="false" />''')
     shutil.copyfile(overlay / 'launcher.xml', main / 'res/drawable/launcher.xml')
     shutil.copyfile(overlay / 'notification.xml', main / 'res/drawable/notification.xml')
+    (main / 'res/xml').mkdir(exist_ok=True)
+    shutil.copyfile(overlay / 'shared_paths.xml', main / 'res/xml/shared_paths.xml')
     activity, = main.rglob('MainActivity.kt')
     package = activity.read_text(encoding='utf-8').splitlines()[0]
     for source in overlay.glob('*.kt'):

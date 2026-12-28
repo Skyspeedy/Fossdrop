@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import io.flutter.embedding.android.FlutterActivity
@@ -45,13 +46,23 @@ class MainActivity : FlutterActivity() {
                 FileAccess.browse(call.method, call.argument("tree"), call.argument("id"), result)
                 return@setMethodCallHandler
             }
-            if (response != null || FileAccess.pick != null || FileAccess.folder != null) {
+            if (call.method == "storageAccess") {
+                result.success(SharedStorage.allowed())
+                return@setMethodCallHandler
+            }
+            if (response != null || FileAccess.pick != null || FileAccess.folder != null || FileAccess.settings != null) {
                 result.error("busy", "Finish the current selection first", null)
                 return@setMethodCallHandler
             }
             response = result
             try {
                 when (call.method) {
+                    "storageSettings" -> {
+                        response = null
+                        FileAccess.settings = result
+                        launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:$packageName")), STORAGE)
+                    }
                     "pick" -> {
                         response = null
                         FileAccess.pick = result
@@ -94,6 +105,7 @@ class MainActivity : FlutterActivity() {
                 response = null
                 if (FileAccess.pick === result) FileAccess.pick = null
                 if (FileAccess.folder === result) FileAccess.folder = null
+                if (FileAccess.settings === result) FileAccess.settings = null
                 result.error("activity", "Cannot open the selected action", null)
             }
         }
@@ -130,12 +142,17 @@ class MainActivity : FlutterActivity() {
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
         intent.removeExtra(Intent.EXTRA_STREAM)
         intent.removeExtra(Intent.EXTRA_TEXT)
-        if (uri != null) FileAccess.stage(uri, null)
+        if (uri != null && uri.authority != "$packageName.shared") FileAccess.stage(uri, null)
         else if (text != null) FileAccess.share(mapOf("text" to text))
     }
 
     @Deprecated("Uses the FlutterActivity result bridge")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == STORAGE) {
+            FileAccess.settings?.success(SharedStorage.allowed())
+            FileAccess.settings = null
+            return
+        }
         if (requestCode == PICK) {
             FileAccess.picked(data.takeIf { resultCode == Activity.RESULT_OK })
             return
@@ -189,5 +206,6 @@ class MainActivity : FlutterActivity() {
         private const val SAVE = 20242
         private const val SCAN = 20243
         private const val FOLDER = 20245
+        private const val STORAGE = 20246
     }
 }

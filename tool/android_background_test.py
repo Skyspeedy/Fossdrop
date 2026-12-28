@@ -124,6 +124,9 @@ def check(stage):
         open_fixture(allow_restored_folder=True)
         tap_document('Use this folder')
         tap_document('Allow')
+    elif stage == 'storage':
+        # CI only: exercise the allowed state after testing folder-only access.
+        adb('shell', 'appops', 'set', '--uid', PACKAGE, 'MANAGE_EXTERNAL_STORAGE', 'allow')
     elif stage == 'home':
         notifications({1})
         battery_saver()
@@ -144,7 +147,7 @@ def exercise(server, log):
                            '-d', os.environ['ANDROID_SERIAL'], '--dart-define=FOSSDROP_ADB_TEST=true',
                            'integration_test/sharing_test.dart'], stdout=log, stderr=subprocess.STDOUT) as test:
         try:
-            for stage in ('share', 'pick', 'folder', 'home', 'offer', 'received', 'disabled'):
+            for stage in ('share', 'pick', 'folder', 'storage', 'home', 'offer', 'received', 'disabled'):
                 while True:
                     try:
                         connection, _ = server.accept()
@@ -199,6 +202,7 @@ def run():
                     raise RuntimeError('Flutter DDS failed to start twice')
         finally:
             for args in [('reverse', '--remove', PORT),
+                         ('shell', 'appops', 'set', '--uid', PACKAGE, 'MANAGE_EXTERNAL_STORAGE', 'default'),
                          ('shell', 'cmd', 'power', 'set-mode', '0'),
                          ('shell', 'cmd', 'battery', 'reset'),
                          ('shell', 'settings', 'delete', 'secure', FONT) if original_font == 'null'

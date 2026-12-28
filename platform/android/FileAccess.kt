@@ -27,6 +27,7 @@ internal object FileAccess {
     private var pendingError = false
     var pick: MethodChannel.Result? = null
     var folder: MethodChannel.Result? = null
+    var settings: MethodChannel.Result? = null
 
     fun attach(context: Context, files: MethodChannel) {
         if (::app.isInitialized) return
@@ -81,10 +82,11 @@ internal object FileAccess {
     }
 
     private fun root(uri: String): Uri = Uri.parse(uri).also { tree ->
-        require(Docs.isTreeUri(tree) && resolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission })
+        if (tree == SharedStorage.root) check(SharedStorage.allowed() == true)
+        else require(Docs.isTreeUri(tree) && resolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission })
     }
 
-    // Only provider IDs are stored. Resolve them against a fresh directory
+    // Only document IDs or relative paths are stored. Resolve them against a fresh directory
     // listing so revoked, moved or deleted documents cannot be reopened here.
     private val history get() = app.getSharedPreferences("browser", Context.MODE_PRIVATE)
 
@@ -115,22 +117,9 @@ internal object FileAccess {
                     }
                     "folderEntries" -> {
                         val root = root(requireNotNull(tree))
-                        val children = Docs.buildChildDocumentsUriUsingTree(root, id ?: Docs.getTreeDocumentId(root))
                         val rows = mutableListOf<Map<String, Any>>()
-                        var limited = false
-                        requireNotNull(resolver.query(children, arrayOf(Doc.COLUMN_DOCUMENT_ID,
-                            Doc.COLUMN_DISPLAY_NAME, Doc.COLUMN_MIME_TYPE, Doc.COLUMN_SIZE, Doc.COLUMN_FLAGS),
-                            null, null, null)).use { cursor ->
-                            while (cursor.moveToNext()) {
-                                if (rows.size == 1000) { limited = true; break }
-                                if (cursor.getInt(4) and Doc.FLAG_VIRTUAL_DOCUMENT != 0) continue
-                                val mime = cursor.getString(2) ?: ""
-                                rows.add(mapOf("id" to cursor.getString(0),
-                                    "name" to (cursor.getString(1) ?: "File"),
-                                    "folder" to (mime == Doc.MIME_TYPE_DIR), "image" to mime.startsWith("image/"),
-                                    "size" to if (cursor.isNull(3)) -1L else cursor.getLong(3)))
-                            }
-                        }
+                        val limited = if (root == SharedStorage.root) SharedStorage.list(id, rows)
+                            else listDocuments(root, id, rows)
                         val stars = history.getStringSet("stars:$root", emptySet()).orEmpty()
                         mapOf("entries" to rows, "limited" to limited,
                             "favorites" to rows.mapNotNull { it["id"] as? String }.filter { it in stars },
@@ -155,13 +144,22 @@ internal object FileAccess {
                     "folderPick", "folderPreview" -> {
                         val root = root(requireNotNull(tree))
                         val docId = requireNotNull(id)
-                        val doc = Docs.buildDocumentUriUsingTree(root, docId)
                         val preview = method == "folderPreview"
+                        if (root == SharedStorage.root) {
+                            val file = SharedStorage.file(docId)
+                            check(file.isFile && file.canRead())
+                            if (!preview) remember(root, docId)
+                            main.post { result.success(mapOf("name" to file.name, "path" to file.path)) }
+                            return@execute
+                        }
+                        val doc = Docs.buildDocumentUriUsingTree(root, docId)
                         stage(doc, result, preview = preview, selected = if (preview) null else ({ remember(root, docId) }))
                         return@execute
                     }
                     "openEntry" -> {
-                        val doc = Docs.buildDocumentUriUsingTree(root(requireNotNull(tree)), requireNotNull(id))
+                        val root = root(requireNotNull(tree))
+                        val doc = if (root == SharedStorage.root) SharedStorage.content(app, requireNotNull(id))
+                            else Docs.buildDocumentUriUsingTree(root, requireNotNull(id))
                         val mime = resolver.getType(doc) ?: "*/*"
                         val intent = Intent(Intent.ACTION_VIEW).setDataAndType(doc, mime)
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -175,6 +173,24 @@ internal object FileAccess {
                 main.post { result.error("access", "Check local folder access", null) }
             }
         }
+    }
+
+    private fun listDocuments(root: Uri, id: String?, rows: MutableList<Map<String, Any>>): Boolean {
+        val children = Docs.buildChildDocumentsUriUsingTree(root, id ?: Docs.getTreeDocumentId(root))
+        requireNotNull(resolver.query(children, arrayOf(Doc.COLUMN_DOCUMENT_ID,
+            Doc.COLUMN_DISPLAY_NAME, Doc.COLUMN_MIME_TYPE, Doc.COLUMN_SIZE, Doc.COLUMN_FLAGS),
+            null, null, null)).use { cursor ->
+            while (cursor.moveToNext()) {
+                if (rows.size == 1000) return true
+                if (cursor.getInt(4) and Doc.FLAG_VIRTUAL_DOCUMENT != 0) continue
+                val mime = cursor.getString(2) ?: ""
+                rows.add(mapOf("id" to cursor.getString(0),
+                    "name" to (cursor.getString(1) ?: "File"),
+                    "folder" to (mime == Doc.MIME_TYPE_DIR), "image" to mime.startsWith("image/"),
+                    "size" to if (cursor.isNull(3)) -1L else cursor.getLong(3)))
+            }
+        }
+        return false
     }
 
     private fun name(uri: Uri): String? = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
@@ -215,7 +231,9 @@ internal object FileAccess {
                 selected?.invoke()
                 main.post {
                     val file = mapOf("name" to label, "path" to local.path)
-                    if (result != null) result.success(file) else share(file)
+                    if (result == null) share(file)
+                    else if (preview) result.success(file + ("temporary" to true))
+                    else result.success(file)
                     if (recover) finishRecovery(uri)
                 }
             } catch (_: Exception) {

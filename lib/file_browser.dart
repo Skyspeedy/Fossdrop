@@ -22,6 +22,8 @@ typedef _Folder = ({String id, String name});
 typedef _Entry = ({String id, String name, bool folder, bool image, int size});
 
 class _FileBrowserState extends State<FileBrowser> {
+  static const _storage = (id: 'shared:primary', name: 'Internal storage');
+  bool? _storageAccess;
   List<_Folder> _roots = [];
   final _trail = <_Folder>[];
   List<_Entry> _entries = [];
@@ -76,6 +78,8 @@ class _FileBrowserState extends State<FileBrowser> {
     });
     try {
       if (_trail.isEmpty) {
+        _storageAccess = await platform.invokeMethod<bool>('storageAccess');
+        if (!mounted) return;
         final roots =
             await platform.invokeListMethod<Map<Object?, Object?>>('folders') ??
             [];
@@ -243,7 +247,7 @@ class _FileBrowserState extends State<FileBrowser> {
       );
       if (raw == null) return;
       final source = Source.android(raw);
-      temporary = File(source.path);
+      if (raw['temporary'] == true) temporary = File(source.path);
       if (!mounted) return;
       if (source.kind == ContentKind.text) {
         final text = await source.readText();
@@ -274,6 +278,26 @@ class _FileBrowserState extends State<FileBrowser> {
       } on FileSystemException {
         // The Android cache may already have been reclaimed.
       }
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  Future<void> _browseStorage() async {
+    setState(() => _picking = true);
+    try {
+      final allowed =
+          await platform.invokeMethod<bool>('storageAccess') == true ||
+          await platform.invokeMethod<bool>('storageSettings') == true;
+      if (!mounted) return;
+      _storageAccess = allowed;
+      if (allowed) {
+        _go(_storage);
+      } else {
+        _error = 'Internal storage access is off. You can still add a folder.';
+      }
+    } on PlatformException {
+      _error = 'Could not open storage settings. Try Add location.';
+    } finally {
       if (mounted) setState(() => _picking = false);
     }
   }
@@ -419,6 +443,18 @@ class _FileBrowserState extends State<FileBrowser> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (root) ...[
+                        if (_storageAccess != null)
+                          ListTile(
+                            leading: const Icon(Icons.phone_android),
+                            title: Text(_storage.name),
+                            subtitle: Text(
+                              _storageAccess == true
+                                  ? 'Browse shared files on this phone.'
+                                  : 'Allow all files access in Android settings, or add one folder below.',
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: busy ? null : _browseStorage,
+                          ),
                         ListTile(
                           leading: const Icon(Icons.folder_open),
                           title: const Text('Add location'),
@@ -432,7 +468,7 @@ class _FileBrowserState extends State<FileBrowser> {
                           title: const Text('Browse all files with Android'),
                           onTap: busy ? null : () => _choose(),
                         ),
-                        if (_roots.isEmpty)
+                        if (_roots.isEmpty && _storageAccess == null)
                           const ListTile(
                             subtitle: Text(
                               'Add a location or browse with Android to start.',

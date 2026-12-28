@@ -420,6 +420,29 @@ void main() {
       await until(() => folder.evaluate().isNotEmpty, 'back to locations');
       await tapVisible(find.byTooltip('Remove folder access'));
       await until(() => folder.evaluate().isEmpty, 'remove folder grant');
+      await android('storage');
+      await tapVisible(find.text('Internal storage'));
+      await until(() => folder.evaluate().isNotEmpty, 'browse shared storage');
+      await tapVisible(folder);
+      await until(
+        () => find.text(fixtureName).evaluate().isNotEmpty,
+        'direct listing',
+      );
+      await tester.longPress(find.text(fixtureName));
+      await until(
+        () => find.byType(SelectableText).evaluate().isNotEmpty,
+        'direct preview',
+      );
+      await tapVisible(find.text('Close'));
+      await tester.pumpAndSettle();
+      await tapVisible(find.text(fixtureName));
+      await until(
+        () => session.sharing != null,
+        'select original after preview',
+      );
+      expect(await session.sharing!.readText(), fixtureText);
+      session.select(null);
+      await browseFiles(shortcut: true);
       await tester.pageBack();
       await tester.pumpAndSettle();
       offscreen = true;

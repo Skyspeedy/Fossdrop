@@ -99,7 +99,10 @@ bytes per second in matched trials.
 
 Tap **Files** below **Send** on the home screen to open FossDrop's file manager.
 **Send → File** opens the same browser; **Send → Image** filters it to images.
-Choose **Add location** to grant a local folder, navigate folders,
+On Android 11+, **Internal storage** opens Android's optional all-files access
+setting. Allow access and return to browse shared storage directly. Android
+still protects private app data. Alternatively, choose **Add location** to
+grant just a local folder. Navigate folders
 and select a file; enable multi-select to send several files together. Batches send one file at a time. Changing folders clears the selection.
 Use the star and history buttons to filter the current folder by favorites or
 recent picks (last 20 per location, newest first). Both persist locally.
