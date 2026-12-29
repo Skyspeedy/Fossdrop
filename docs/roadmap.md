@@ -121,11 +121,11 @@ synthetic camera frames do not count as real phones.
 - [x] Implement direct file QR without pairing or connection, separate from the
   pairing QR. Automated reconstruction tests pass; physical-camera transfer is
   **UNVERIFIED**.
-- [x] M2 app build `c4ecb23`: [all four CI jobs passed][m2]. AOSP verified
-  edits in both a document tree and direct storage, and checked that preview
-  preserved the original. Direct access was enabled by the emulator harness.
-  [Download the Android artifact][m2apk] and extract `app-debug.apk` (expires
-  11 January 2027). See [install notes](../README.md#051-test-builds) before
+- [x] M2 app build `fbdd5aa`: [all four CI jobs passed][m2final]. AOSP verified
+  edits in both a document tree and direct storage, checked preview preserved
+  the original, and exercised all sort choices using the responsive sort
+  dialog. [Download the Android artifact][m2finalapk] and extract
+  `app-debug.apk`. See [install notes](../README.md#051-test-builds) before
   replacing a previously installed debug build.
 - [ ] Run the M2 physical-phone checklist. **UNVERIFIED**.
 
@@ -204,3 +204,5 @@ repository yet; locate it before choosing the format or migration strategy.
 [files]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52322162545
 [m2]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52349062151
 [m2apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52349062151/artifacts/18072612731
+[m2final]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52411366433
+[m2finalapk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52411366433/artifacts/18099662181
