@@ -40,6 +40,7 @@ def android_host(host):
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.CAMERA" />
@@ -58,6 +59,11 @@ def android_host(host):
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared_paths" />
         </provider>
+        <provider android:name=".UpdateFiles"
+            android:authorities="${applicationId}.updates" android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />
+        </provider>
         <service android:name=".ReceiveService" android:exported="false"
             android:foregroundServiceType="connectedDevice" android:stopWithTask="false" />
         <receiver android:name=".OfferAction" android:exported="false" />''')
@@ -65,6 +71,7 @@ def android_host(host):
     shutil.copyfile(overlay / 'notification.xml', main / 'res/drawable/notification.xml')
     (main / 'res/xml').mkdir(exist_ok=True)
     shutil.copyfile(overlay / 'shared_paths.xml', main / 'res/xml/shared_paths.xml')
+    shutil.copyfile(overlay / 'update_paths.xml', main / 'res/xml/update_paths.xml')
     activity, = main.rglob('MainActivity.kt')
     package = activity.read_text(encoding='utf-8').splitlines()[0]
     for source in overlay.glob('*.kt'):
@@ -73,6 +80,20 @@ def android_host(host):
         replace(target, 'package org.fossdrop.app', package)
     gradle = host / 'app/build.gradle.kts'
     replace(gradle, 'minSdk = flutter.minSdkVersion', 'minSdk = maxOf(24, flutter.minSdkVersion)')
+    replace(gradle, '    buildTypes {', '''    val updateKey = System.getenv("FOSSDROP_ANDROID_KEYSTORE")
+    if (updateKey != null) {
+        val password = checkNotNull(System.getenv("FOSSDROP_ANDROID_KEY_PASSWORD"))
+        signingConfigs.create("fossdropUpdates") {
+            storeFile = file(updateKey)
+            storeType = "PKCS12"
+            storePassword = password
+            keyAlias = "fossdrop"
+            keyPassword = password
+        }
+    }
+    buildTypes {''')
+    replace(gradle, 'signingConfig = signingConfigs.getByName("debug")',
+            'signingConfig = signingConfigs.getByName(if (updateKey != null) "fossdropUpdates" else "debug")')
     replace(gradle, 'defaultConfig {', '''externalNativeBuild {
         cmake {
             path = file("../../native/CMakeLists.txt")

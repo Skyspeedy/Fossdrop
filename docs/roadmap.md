@@ -132,8 +132,15 @@ synthetic camera frames do not count as real phones.
   physical-phone behaviour is **UNVERIFIED**.
 - [ ] Add optional ongoing-notification and battery controls for Android
   background receiving. Physical-phone behaviour is **UNVERIFIED**.
-- [ ] Use a persistent signing key for Android updates and add an in-app update
-  flow. Publishing a release requires owner approval.
+- [x] Create the persistent Android signing key and configure both GitHub Actions
+  secrets. See [backup and restore](android-releases.md). Gitleaks found no
+  secrets across 46 commits and the local dangling blob at the time of the audit;
+  additional history review found only the GitHub account name and GitHub noreply
+  address in Git author/committer metadata. No session exports were tracked.
+- [ ] Verify the manual GitHub release check, verified APK download and Android
+  confirmation. CI builds two consecutive APK version codes and installs one over
+  the other on AOSP; results pending. Public release and physical phone checks
+  are **UNVERIFIED**. Publishing requires owner approval.
 - [ ] Run the M2 physical-phone checklist. **UNVERIFIED**.
 
 ### M2 physical-phone checklist

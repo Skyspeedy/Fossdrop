@@ -26,11 +26,12 @@ is experimental and off by default.
 1. Sign in to GitHub and open [Build apps](https://github.com/Skyspeedy/Fossdrop/actions/workflows/build.yml).
 2. Open the latest successful run. Under **Artifacts**, download `android-<number>`,
    `windows-<number>` or `linux-<number>` and extract the ZIP.
-3. **Android:** install `app-debug.apk` from the extracted folder. Allow the
-   installer if prompted. CI uses a fresh debug key. Later builds may require
-   uninstalling the previous APK, which erases that installation's local data.
-   **Save any files you need outside the app before uninstalling.** Pair again
-   after reinstalling, removing stale device entries on the other phone first.
+3. **Android:** install `fossdrop-android-<version-code>.apk` from the extracted
+   folder. These builds use FossDrop’s persistent signing key. If you already
+   have a disposable-key `app-debug.apk` installed, Android requires a one-time
+   uninstall before you can switch. **Save any files you need outside the app
+   before uninstalling.** Pair again after reinstalling, removing stale entries
+   on the other phone first. Older runs may only have the debug APK.
 4. **Windows x64:** keep the entire extracted folder together and run
    `fossdrop.exe`. This is a portable app. There is no installer or code-signing
     certificate in this build.
@@ -40,6 +41,16 @@ is experimental and off by default.
    Ayatana AppIndicator. A desktop tray extension may be needed on GNOME.
 
 CI keeps artifacts for 14 days. Building does not publish a GitHub Release.
+
+### Android app updates
+
+Open **App updates → Check for updates** to query the latest stable GitHub
+Release. Checks are manual. A newer signed release can be downloaded over HTTPS;
+FossDrop checks the file size, SHA-256, package name, version and signing
+certificate before opening Android’s installer. If Android asks, enable
+**Allow from this source**, return to FossDrop and tap **Open installer**. Android
+asks you to confirm the install. The release must be publicly readable for the
+anonymous checker to see it. See [release signing and backup](docs/android-releases.md).
 
 ### Appearance
 

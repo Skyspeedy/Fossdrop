@@ -13,6 +13,7 @@ import 'optical_view.dart';
 import 'pairing.dart';
 import 'radios.dart';
 import 'session.dart';
+import 'update_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -899,6 +900,15 @@ class _HomeState extends State<Home> {
               ),
             ),
           if (model.radios case final radios?) radioOptions(radios),
+          if (Platform.isAndroid)
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+              leading: const Icon(Icons.system_update),
+              title: const Text('App updates'),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const UpdatePage()),
+              ),
+            ),
           SwitchListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 4),
             title: const Text('Optical file transfer · Experimental'),

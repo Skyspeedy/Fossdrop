@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.graphics.Point
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -12,7 +13,6 @@ import android.os.Looper
 import android.provider.DocumentsContract as Docs
 import android.provider.DocumentsContract.Document as Doc
 import android.provider.OpenableColumns
-import android.util.Size
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
@@ -337,7 +337,7 @@ internal object FileAccess {
                     } else {
                         val doc = Docs.buildDocumentUriUsingTree(root, docId)
                         val provided = try {
-                            Docs.getDocumentThumbnail(resolver, doc, Size(thumbnailSize, thumbnailSize), null)
+                            Docs.getDocumentThumbnail(resolver, doc, Point(thumbnailSize, thumbnailSize), null)
                         } catch (_: Exception) { null }
                         provided ?: if (Build.VERSION.SDK_INT >= 28)
                             decodeThumbnail(ImageDecoder.createSource(resolver, doc)) else null

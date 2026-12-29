@@ -112,7 +112,7 @@ jobs:
         with:
           path: build/openssl
           key: ${{ steps.staticssl.outputs.cache-primary-key }}
-      - name: Build installable APK with disposable debug identity
+      - name: Build APK for instrumentation with the runner debug key
         if: matrix.target == 'android'
         run: flutter build apk --debug --no-pub
       - name: Validate APK signature
@@ -144,7 +144,7 @@ jobs:
           python test/native_integration.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.target }}-${{ github.run_number }}
+          name: ${{ matrix.target == 'android' && 'android-debug' || matrix.target }}-${{ github.run_number }}
           path: ${{ matrix.output }}
           if-no-files-found: error
           retention-days: 14
@@ -167,6 +167,36 @@ jobs:
       - name: Allow the runner to use KVM
         if: matrix.target == 'android'
         run: sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+      - name: Build and validate two APKs with the persistent update key
+        if: matrix.target == 'android'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE }}
+          FOSSDROP_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export FOSSDROP_ANDROID_KEYSTORE="$RUNNER_TEMP/fossdrop-release.p12"
+          trap 'rm -f "$FOSSDROP_ANDROID_KEYSTORE"' EXIT
+          test -n "$KEYSTORE_BASE64" && test -n "$FOSSDROP_ANDROID_KEY_PASSWORD" || {
+            echo 'Configure the persistent Android signing secrets before distributing updates.' >&2
+            exit 1
+          }
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$FOSSDROP_ANDROID_KEYSTORE"
+          unset KEYSTORE_BASE64
+          code=$((1000 + 2 * GITHUB_RUN_NUMBER))
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          mkdir -p build/android-update
+          for version in "$((code - 1))" "$code"; do
+            flutter build apk --release --no-pub --build-number "$version"
+            cert=$("$tools" verify --print-certs "$apk")
+            grep -Fx 'Signer #1 certificate SHA-256 digest: a7c910c3a4ab7d8f007d37dc77f9b1dd780b0ec6e1e29a3a31c2d4e66949940e' <<< "$cert"
+            cp "$apk" "$RUNNER_TEMP/fossdrop-android-$version.apk"
+          done
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            unzip -Z1 "$apk" | grep -Fx "lib/$abi/libfossdrop_core.so"
+          done
+          cp "$apk" "build/android-update/fossdrop-android-$code.apk"
       - name: Install APK and exercise sharing on an AOSP emulator
         if: matrix.target == 'android'
         timeout-minutes: 15
@@ -181,3 +211,11 @@ jobs:
             adb shell am start -W -n org.fossdrop.fossdrop/.MainActivity
             adb shell am force-stop org.fossdrop.fossdrop
             python tool/android_background_test.py
+            python tool/android_update_test.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.target == 'android'
+        with:
+          name: android-${{ github.run_number }}
+          path: build/android-update/*.apk
+          if-no-files-found: error
+          retention-days: 14

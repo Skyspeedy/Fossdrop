@@ -24,6 +24,7 @@ class MainActivity : FlutterActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private lateinit var channel: MethodChannel
+    private lateinit var updates: MethodChannel
     private var response: MethodChannel.Result? = null
     private var export: File? = null
     private lateinit var radios: NearbyRadios
@@ -38,6 +39,10 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         ReceiverHost.attach(this, engine)
+        updates = MethodChannel(engine.dartExecutor.binaryMessenger, "org.fossdrop/updates")
+        updates.setMethodCallHandler { call, result ->
+            AppUpdates.handle(this, call.method, call.argument<Number>("version"), call.argument<String>("sha"), result)
+        }
         radios = NearbyRadios(this, engine.dartExecutor.binaryMessenger)
         channel = MethodChannel(engine.dartExecutor.binaryMessenger, "org.fossdrop/files")
         FileAccess.attach(this, channel)
@@ -138,7 +143,10 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {
         val current = ReceiverHost.detach(this)
         radios.close(current)
-        if (current) channel.setMethodCallHandler(null)
+        if (current) {
+            channel.setMethodCallHandler(null)
+            updates.setMethodCallHandler(null)
+        }
         response?.success(null)
         response = null
         super.cleanUpFlutterEngine(engine)
