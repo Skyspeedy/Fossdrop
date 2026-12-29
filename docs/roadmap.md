@@ -154,7 +154,10 @@ synthetic camera frames do not count as real phones.
   [CI resumed][updates-ci]: native integration, Flutter analysis and the two
   updater tests passed. A small-screen sharing test found the destination's
   Send button below the viewport; the chooser now precedes settings when a
-  selection is active. Full platform verification pending.
+  selection is active. The [next run][chooser-ci] passed the widget suite on
+  all platforms and built the Android debug APK. It exposed an outdated
+  integration-test expectation for text approval and Android release build
+  tooling issues. Full platform verification pending.
   Public release and physical-phone checks are **UNVERIFIED**. Publishing
   requires owner approval.
 - [ ] Run the M2 physical-phone checklist. **UNVERIFIED**.
@@ -252,3 +255,4 @@ repository yet; locate it before choosing the format or migration strategy.
 [m2final]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52411366433
 [m2finalapk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52411366433/artifacts/18099662181
 [updates-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52486153830/attempts/2
+[chooser-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52546188824

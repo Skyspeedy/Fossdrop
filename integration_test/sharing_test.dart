@@ -288,12 +288,11 @@ void main() {
     final draft = session.sharing!;
     expect(session.transfers, isEmpty);
     await tapVisible(send);
-    final textOffer = await event('offer');
-    expect(textOffer[3], 'Shared text.txt');
-    peer.call(['reply', textOffer[1], 'yes']);
-    final textPath = (await event('received'))[3];
+    // The paired peer uses the default text policy. No approval is needed.
+    final textReceipt = await event('received');
+    expect(textReceipt[2], 'Shared text.txt');
     expect(
-      await File(textPath).readAsBytes(),
+      await File(textReceipt[3]).readAsBytes(),
       orderedEquals(utf8.encode(note)),
     );
     await until(

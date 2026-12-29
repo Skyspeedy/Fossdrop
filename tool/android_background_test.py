@@ -153,7 +153,8 @@ def check(stage):
 
 
 def exercise(server, log):
-    with subprocess.Popen(['flutter', 'test', '--no-pub', '--reporter', 'expanded',
+    # Regenerate the debug plugin registrant after the signed release builds.
+    with subprocess.Popen(['flutter', 'test', '--reporter', 'expanded',
                            '-d', os.environ['ANDROID_SERIAL'], '--dart-define=FOSSDROP_ADB_TEST=true',
                            'integration_test/sharing_test.dart'], stdout=log, stderr=subprocess.STDOUT) as test:
         try:

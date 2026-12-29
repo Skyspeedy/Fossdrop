@@ -52,7 +52,7 @@ jobs:
         if: matrix.target == 'android'
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - name: Make room for Gradle and the AOSP test image
         if: matrix.target == 'android'
         run: |
@@ -92,7 +92,8 @@ jobs:
           key: ${{ matrix.target }}-openssl-${{ hashFiles('tool/android_openssl.sh') }}
       - name: Android NDK and CMake
         if: matrix.target == 'android'
-        run: JAVA_HOME="$JAVA_HOME_21_X64" "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;28.2.13676358' 'cmake;3.31.6'
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;28.2.13676358' 'cmake;3.31.6'
       - name: Build Android OpenSSL
         if: matrix.target == 'android' && steps.staticssl.outputs.cache-hit != 'true'
         run: |
@@ -188,7 +189,9 @@ jobs:
           apk=build/app/outputs/flutter-apk/app-release.apk
           mkdir -p build/android-update
           for version in "$((code - 1))" "$code"; do
-            flutter build apk --release --no-pub --build-number "$version"
+            # Regenerate the release plugin registrant after the debug build
+            # so it omits debug-only plugins (flutter/flutter#169336).
+            flutter build apk --release --build-number "$version"
             cert=$("$tools" verify --print-certs "$apk")
             grep -Fx 'Signer #1 certificate SHA-256 digest: a7c910c3a4ab7d8f007d37dc77f9b1dd780b0ec6e1e29a3a31c2d4e66949940e' <<< "$cert"
             cp "$apk" "$RUNNER_TEMP/fossdrop-android-$version.apk"
