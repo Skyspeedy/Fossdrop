@@ -122,6 +122,8 @@ class _AppearancePageState extends State<AppearancePage> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
+                    // ChoiceChip's built-in check overlays the avatar. Swap
+                    // the icon instead so both use the same space.
                     for (final (mode, label, icon) in const [
                       (
                         ThemeMode.system,
@@ -132,9 +134,13 @@ class _AppearancePageState extends State<AppearancePage> {
                       (ThemeMode.dark, 'Dark', Icons.dark_mode_outlined),
                     ])
                       ChoiceChip(
-                        avatar: Icon(icon, size: 18),
+                        avatar: Icon(
+                          _appearance.mode == mode ? Icons.check : icon,
+                          size: 18,
+                        ),
                         label: Text(label),
                         selected: _appearance.mode == mode,
+                        showCheckmark: false,
                         onSelected: _saving
                             ? null
                             : (selected) {

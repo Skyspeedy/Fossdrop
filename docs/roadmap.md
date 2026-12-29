@@ -118,6 +118,9 @@ synthetic camera frames do not count as real phones.
   colour independently on each installation. `test/appearance_test.dart`
   covers the live preview and preference restoration. Physical-phone behaviour
   is **UNVERIFIED**.
+- [x] Show the selection tick in place of the mode icon so they cannot overlap.
+  Dart formatting and diff checks passed. Physical-phone appearance is
+  **UNVERIFIED**.
 - [x] Implement direct file QR without pairing or connection, separate from the
   pairing QR. Automated reconstruction tests pass; physical-camera transfer is
   **UNVERIFIED**.
