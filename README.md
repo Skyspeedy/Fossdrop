@@ -152,8 +152,9 @@ select the file again.
 ### Test text and images
 
 * **Send → Text**: type or paste up to 64 KiB of UTF-8, then **Choose device**.
-  On the other device accept `Shared text.txt`. In **Recently received**, tap
-  the item to read it and **Copy text** to copy it. Links stay plain text.
+  Paired devices accept valid shared text by default. Turn off **Auto-accept
+  shared text** on the receiving device to ask first. In **Recently received**,
+  tap the item to read it and **Copy text** to copy it. Links stay plain text.
 * **Send → Image**: pick an image and choose a paired device. The original
   bytes, including any photo metadata, are sent. Tap the eye on the selection
   or the received row for a local preview (up to 16 MiB; 16 MP for JPEG and
@@ -164,7 +165,7 @@ select the file again.
   the built-in browser shows earlier picks from locations FossDrop can still
   access. Image rows show a small thumbnail when available.
 * On Android try **Share → FossDrop** from another app with one image or plain
-  text. Check the selection before choosing a recipient. Try declining first,
+  text. Check the selection before choosing a recipient. Try declining an image,
   then accepting, saving a copy and clearing. No automatic opening or copying.
 
 ### Nearby radios · Android only · Experimental · OFF by default

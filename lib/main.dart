@@ -900,6 +900,15 @@ class _HomeState extends State<Home> {
               ),
             ),
           if (model.radios case final radios?) radioOptions(radios),
+          SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+            title: const Text('Auto-accept shared text'),
+            subtitle: const Text(
+              'Receive plain text from paired devices without an approval prompt.',
+            ),
+            value: model.autoAcceptText,
+            onChanged: model.setAutoAcceptText,
+          ),
           if (Platform.isAndroid)
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 4),

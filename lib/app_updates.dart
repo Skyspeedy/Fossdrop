@@ -236,22 +236,21 @@ Future<void> saveVerifiedApk(
   final hash = sha256.startChunkedConversion(digest);
   var received = 0;
   var reported = -1;
-  final output = part.openWrite();
+  final output = await part.open(mode: FileMode.write);
   try {
-    await output.addStream(
-      bytes.map((block) {
-        received += block.length;
-        if (received > release.size)
-          throw const UpdateFailure('The download exceeded the expected size.');
-        hash.add(block);
-        final percent = received * 100 ~/ release.size;
-        if (percent != reported) {
-          reported = percent;
-          progress(received / release.size);
-        }
-        return block;
-      }),
-    );
+    await for (final block in bytes) {
+      received += block.length;
+      if (received > release.size) {
+        throw const UpdateFailure('The download exceeded the expected size.');
+      }
+      await output.writeFrom(block);
+      hash.add(block);
+      final percent = received * 100 ~/ release.size;
+      if (percent != reported) {
+        reported = percent;
+        progress(received / release.size);
+      }
+    }
   } finally {
     try {
       await output.close();

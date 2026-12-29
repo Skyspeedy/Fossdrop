@@ -64,6 +64,7 @@ class Session extends ChangeNotifier {
   static const _store = FlutterSecureStorage();
   static const _contactsKey = 'fossdrop.peers.v1';
   static const _identityKey = 'fossdrop.identity.v1';
+  static const _textPolicyKey = 'fossdrop.text-policy.v1';
   final peers = <String, Peer>{};
   final transfers = <String, Transfer>{};
   final requests = <String, Request>{};
@@ -80,6 +81,7 @@ class Session extends ChangeNotifier {
   int get pendingBatchCount => _pendingBatch.length;
   late final Directory _drafts;
   bool opticalEnabled = false;
+  bool autoAcceptText = true;
   bool _savingOptical = false;
   bool pairing = false;
   bool _disposed = false;
@@ -134,6 +136,8 @@ class Session extends ChangeNotifier {
     try {
       final info = engine.call(['info']);
       final model = Session(engine, name, info[0], int.parse(info[1]));
+      model.autoAcceptText = await _store.read(key: _textPolicyKey) != 'ask';
+      engine.call(['textPolicy', model.autoAcceptText ? 'auto' : 'ask']);
       model._drafts = Directory(p.join(root, 'Drafts'));
       if (await model._drafts.exists()) {
         await model._drafts.delete(recursive: true);
@@ -605,6 +609,18 @@ class Session extends ChangeNotifier {
       opticalKey: current.opticalKey,
     );
     _persist();
+    _change();
+  }
+
+  void setAutoAcceptText(bool enabled) {
+    final policy = enabled ? 'auto' : 'ask';
+    _engine.call(['textPolicy', policy]);
+    autoAcceptText = enabled;
+    _saving = _saving
+        .then((_) => _store.write(key: _textPolicyKey, value: policy))
+        .catchError(
+          (Object _) => notice('Could not save the text receive setting.'),
+        );
     _change();
   }
 

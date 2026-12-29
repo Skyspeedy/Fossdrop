@@ -132,15 +132,23 @@ synthetic camera frames do not count as real phones.
   physical-phone behaviour is **UNVERIFIED**.
 - [ ] Add optional ongoing-notification and battery controls for Android
   background receiving. Physical-phone behaviour is **UNVERIFIED**.
+- [x] Accept shared text from paired devices by default, with a persistent
+  opt-out. Local native integration passed default acceptance, opt-out, invalid
+  text rejection and continued prompts for ordinary `.txt` files. Flutter
+  integration checks preference persistence; CI execution is pending.
+  Physical-phone behaviour is **UNVERIFIED**.
 - [x] Create the persistent Android signing key and configure both GitHub Actions
   secrets. See [backup and restore](android-releases.md). Gitleaks found no
   secrets across 46 commits and the local dangling blob at the time of the audit;
   additional history review found only the GitHub account name and GitHub noreply
   address in Git author/committer metadata. No session exports were tracked.
 - [ ] Verify the manual GitHub release check, verified APK download and Android
-  confirmation. CI builds two consecutive APK version codes and installs one over
-  the other on AOSP; results pending. Public release and physical phone checks
-  are **UNVERIFIED**. Publishing requires owner approval.
+  confirmation. Standalone Dart tests passed release selection and streamed
+  size/digest validation. CI is configured to build two consecutive signed APK
+  versions and install one over the other on AOSP. [CI run 52441782148][updates-ci]
+  did not start jobs because of GitHub Actions billing or spending limits.
+  Public release and physical-phone checks are **UNVERIFIED**. Publishing
+  requires owner approval.
 - [ ] Run the M2 physical-phone checklist. **UNVERIFIED**.
 
 ### M2 physical-phone checklist
@@ -155,8 +163,9 @@ synthetic camera frames do not count as real phones.
 3. Check search, favourites, recents, preview and multi-select. In both storage
    modes, use **Sort by** on files of different sizes and last-modified dates;
    reopen Files and restart the app to check that the choice is remembered.
-   Send to a paired phone. Try an image from Android's share sheet and text
-   from FossDrop. Decline one offer and accept another with the receiver away.
+    Send to a paired phone. Try an image from Android's share sheet and text
+    from FossDrop. Turn **Auto-accept shared text** off and try again after
+    restarting. Decline an image offer and accept another with the receiver away.
 4. Test direct file QR offline with two unpaired phones using the
    [camera checklist](qr-benchmark.md). Record phone models, Android versions,
    permission choices, results and failures, including outstanding M1 checks.
@@ -220,3 +229,4 @@ repository yet; locate it before choosing the format or migration strategy.
 [m2apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52349062151/artifacts/18072612731
 [m2final]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52411366433
 [m2finalapk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52411366433/artifacts/18099662181
+[updates-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52441782148

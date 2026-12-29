@@ -193,6 +193,39 @@ class Integration(unittest.TestCase):
         self.b.wait('sent', job)
         self.assertEqual(Path(self.a.wait('received')[3]).read_bytes(), path.read_bytes())
 
+    def test_paired_text_defaults_to_auto_and_can_require_approval(self):
+        self.pair()
+        path = self.root / 'note.txt'
+        payload = 'First line\n\tCafé 🌿'.encode()
+        path.write_bytes(payload)
+        job = self.b.connect('send', self.a, path, 'Shared text.txt')
+        received = self.a.wait('received')
+        self.assertNotIn('offer', [event[0] for event in self.a.events])
+        self.assertEqual(Path(received[3]).read_bytes(), payload)
+        self.b.wait('sent', job)
+
+        path.write_bytes(b'\x00\xffnot plain text')
+        job = self.b.connect('send', self.a, path, 'Shared text.txt')
+        self.assertIn('Invalid plain text', self.a.wait('failed')[2])
+        self.assertIn('rejected', self.b.wait('failed', job)[2])
+        self.assertFalse(any((self.a.folder / 'Partial').iterdir()))
+
+        path.write_bytes(payload)
+        job = self.b.connect('send', self.a, path, 'note.txt')
+        offer = self.a.wait('offer')
+        self.assertEqual(offer[3], 'note.txt')
+        self.a.call('reply', offer[1], 'no')
+        self.a.wait('failed', offer[1])
+        self.b.wait('failed', job)
+
+        self.a.call('policy', self.b.pin, 'auto')
+        self.a.call('textPolicy', 'ask')
+        job = self.b.connect('send', self.a, path, 'Shared text.txt')
+        offer = self.a.wait('offer')
+        self.assertEqual(offer[3], 'Shared text.txt')
+        self.a.call('reply', offer[1], 'yes')
+        self.b.wait('sent', job)
+
     @unittest.skipUnless(os.getenv('FOSSDROP_SLOW'), 'set FOSSDROP_SLOW=1 for wall-clock expiry')
     def test_two_minute_expiry(self):
         code, = self.a.call('invite')

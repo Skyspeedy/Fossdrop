@@ -39,7 +39,7 @@ std::string digest(const std::string& value);
 uint64_t number(const std::string& value, uint64_t max);
 Fields unpack(const std::string& data);
 std::string pack(const Fields& fields);
-bool safeText(const std::string& text, size_t limit);
+bool safeText(const std::string& text, size_t limit, bool plainBody = false);
 void prepareWorker();
 
 // Both TLS roles use the same installation certificate. The serialized secret

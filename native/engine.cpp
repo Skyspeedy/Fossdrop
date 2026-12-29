@@ -19,6 +19,7 @@ using std::to_string;
 using Lock = std::unique_lock<std::mutex>;
 constexpr size_t chunk = 256 * 1024;
 constexpr uint64_t reserve = 64 * 1024 * 1024;
+constexpr uint64_t textLimit = 64 * 1024;
 constexpr auto invitationLife = 120s;
 
 static bool validPin(const std::string& pin) {
@@ -127,6 +128,7 @@ class Engine {
   std::thread server;
   std::atomic<bool> stopping{false};
   std::atomic<bool> listening{true};
+  std::atomic<bool> acceptText{true};
   std::mutex mutex;
   std::condition_variable changed;
   Invitation invite;
@@ -217,6 +219,11 @@ Fields Engine::call(const Fields& c) {
   }
   if (c[0] == "listen") {
     listening = c.at(1) == "on";
+    return {};
+  }
+  if (c[0] == "textPolicy") {
+    require(c.size() == 2 && (c[1] == "auto" || c[1] == "ask"));
+    acceptText = c[1] == "auto";
     return {};
   }
   if (c[0] == "poll") {
@@ -420,7 +427,9 @@ void Engine::send(Job& job, Channel& ch, const fs::path& path, const std::string
     progress(job, offset, size);
   }
   emit(job, {"stage", job.id, "Verifying checksum"});
-  require(ch.read(1800s) == Fields{"verified", sum}, "Checksum mismatch");
+  auto verification = ch.read(1800s);
+  require(verification != Fields{"invalid-text"}, "Recipient rejected invalid plain text");
+  require(verification == Fields{"verified", sum}, "Checksum mismatch");
   emit(job, {"sent", job.id});
 }
 
@@ -430,7 +439,12 @@ void Engine::receive(Job& job, Channel& ch, bool automatic) {
   const auto& file = offer[1];
   auto size = number(offer[2], INT64_MAX);
   const auto& sum = offer[3];
-  if (!automatic && !ask(job, {"offer", job.id, ch.peer, file, offer[2]}, Clock::now() + 120s)) {
+  // The text composer and plain-text share action already use this name on
+  // the wire. Keep older senders compatible and verify the body before saving.
+  const bool text = file == "Shared text.txt" && size > 0 && size <= textLimit;
+  const bool autoText = text && acceptText;
+  if (!(text ? autoText : automatic) &&
+      !ask(job, {"offer", job.id, ch.peer, file, offer[2]}, Clock::now() + 120s)) {
     ch.send({"declined"});
     throw Error("Declined");
   }
@@ -471,6 +485,19 @@ void Engine::receive(Job& job, Channel& ch, bool automatic) {
     fs::remove(partial);
     ch.send({"corrupt"});
     throw Error("Checksum mismatch");
+  }
+  if (autoText) {
+    std::string body(static_cast<size_t>(size), '\0');
+    bool valid = false;
+    {
+      std::ifstream input(partial, std::ios::binary);
+      valid = static_cast<bool>(input.read(body.data(), body.size())) && safeText(body, textLimit, true);
+    }
+    if (!valid) {
+      fs::remove(partial);
+      ch.send({"invalid-text"});
+      throw Error("Invalid plain text");
+    }
   }
   guard(job)();
   auto folder = root / "Inbox" / randomId();

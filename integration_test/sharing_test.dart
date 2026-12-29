@@ -40,6 +40,7 @@ void main() {
     addTearDown(() => session.dispose());
     expect(session.inbox, isEmpty, reason: 'Use a fresh test profile');
     expect(session.peers, isEmpty, reason: 'Use a fresh test profile');
+    expect(session.autoAcceptText, isTrue);
     final identity = session.pin;
 
     // A paused Activity doesn't render frames. Let timers/FFI run without pump.
@@ -190,6 +191,7 @@ void main() {
     expect(await folder.list().length, 2);
 
     session.policy(session.peers[route.pin]!, true);
+    session.setAutoAcceptText(false);
     await session.settingsSaved;
     await tester.pumpWidget(const SizedBox.shrink());
     session.dispose();
@@ -197,6 +199,9 @@ void main() {
     expect(session.pin, identity);
     expect(session.background.enabled, isTrue, reason: session.message);
     expect(session.peers[route.pin]?.auto, isTrue);
+    expect(session.autoAcceptText, isFalse);
+    session.setAutoAcceptText(true);
+    await session.settingsSaved;
     expect(
       session.inbox.map((item) => item.source.path),
       unorderedEquals([receivedPath, opticalPath]),

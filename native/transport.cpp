@@ -99,7 +99,7 @@ std::string pack(const Fields& fields) {
   return data;
 }
 
-bool safeText(const std::string& text, size_t limit) {
+bool safeText(const std::string& text, size_t limit, bool plainBody) {
   if (text.empty() || text.size() > limit) return false;
   const auto* ptr = reinterpret_cast<const unsigned char*>(text.data());
   const auto* end = ptr + text.size();
@@ -117,8 +117,9 @@ bool safeText(const std::string& text, size_t limit) {
       if ((extra == 2 && c < 0x800) || (extra == 3 && c < 0x10000) ||
           (c >= 0xd800 && c <= 0xdfff) || c > 0x10ffff) return false;
     }
-    if (c < 32 || (c >= 127 && c <= 159) || (c >= 0x2028 && c <= 0x202e) ||
-        (c >= 0x2066 && c <= 0x2069)) return false;
+    if (c < 32 && !(plainBody && (c == '\t' || c == '\n' || c == '\r'))) return false;
+    if ((c >= 127 && c <= 159) || (!plainBody && ((c >= 0x2028 && c <= 0x202e) ||
+        (c >= 0x2066 && c <= 0x2069)))) return false;
   }
   return true;
 }
