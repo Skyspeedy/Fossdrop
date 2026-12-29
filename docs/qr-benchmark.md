@@ -37,3 +37,36 @@ itself through the camera, with no file bytes supplied over IP.
 Only claim a speed improvement if real devices show a repeatable throughput
 gain without reduced completion rates or incorrectly accepted files. A higher
 theoretical capacity per frame alone is insufficient.
+
+## Optional two-phone calibration
+
+Planned for M5. On two Android phones, choose **Calibrate**, connect over LAN or
+Wi-Fi Direct, and hold the devices as you normally would for a transfer, in the
+lighting you expect to use. Run both directions: one phone's screen and the
+other phone's camera form a different setup when their roles are reversed.
+Wi-Fi carries readiness, candidate settings and result summaries. The scanner
+must reconstruct the entire synthetic payload from camera-read QR frames and
+verify its digest before the attempt counts as a success.
+
+Start with a readable baseline. Try a bounded set of combinations of colour
+mode, symbol density, display frame rate, QR error correction and supported
+camera capture resolutions. Record decode time and dropped frames to catch
+settings that send frames faster than the receiver can process them. Repeat
+the strongest candidates in matched conditions. Prefer settings that meet the
+completion reliability target, then rank by verified KB/s (1 KB = 1,000 bytes)
+across all attempts. Failed attempts contribute time and zero verified bytes.
+
+Save profiles locally by peer and direction, with the tested settings,
+reliability, throughput and QR format version. Let users recalibrate or delete
+profiles. When offline, the user can select a saved profile and start on a
+slightly slower or easier-to-read tested preset. Suggest recalibrating when
+repeated scans stall or fail, or when a camera, screen or QR format change is
+detected. If no usable profile exists, use the standard QR settings.
+
+If scans stall, offer **Safe mode**, including a manual sender control for
+offline use. Use slower, less dense black-and-white frames with stronger error
+correction where supported. The presentation can change, but the manifest and
+logical block IDs must stay stable so the receiver keeps verified progress.
+Check this on two real phones by switching mid-transfer, completing the same
+file and verifying the final digest. Also test without a profile and with Wi-Fi
+off. Calibration performance and safe-mode behaviour are **UNVERIFIED**.

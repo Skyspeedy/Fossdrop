@@ -208,6 +208,20 @@ repository yet; locate it before choosing the format or migration strategy.
 - [ ] Add full-screen display, high brightness, locked focus and exposure, and
   multithreaded decoding.
 - [ ] Show speed and time remaining; warn about flashing.
+- [ ] Add optional **Calibrate** for two phones on LAN or Wi-Fi Direct. Test
+  at normal holding distance and lighting; send all test payload bytes by QR
+  and use Wi-Fi only for coordination, settings and results. Tune colour mode,
+  QR density, display frame rate, error correction and camera capture
+  resolution. Account for decoding speed and rank by completion reliability
+  and verified KB/s. See the [calibration benchmark plan](qr-benchmark.md#optional-two-phone-calibration).
+- [ ] Save local directional profiles for each peer (this phone sends / this
+  phone receives). Allow manual profile selection offline with a slightly more
+  conservative preset, recalibration and deletion. Suggest recalibration when
+  success drops or the camera, screen or QR format changes.
+- [ ] Offer **Safe mode** when scanning stalls. Switch to more readable
+  frames without restarting the transfer or discarding verified progress.
+  Keep ordinary QR sending and receiving usable without a profile, calibration
+  or network connection. Physical-phone calibration and fallback: **UNVERIFIED**.
 
 ## M6: Research only — report before building
 
