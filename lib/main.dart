@@ -134,6 +134,15 @@ class _HomeState extends State<Home> {
   bool dragging = false, picking = false, managing = false;
   bool _previewing = false;
 
+  Future<void> _receiverSettings({required bool battery}) async {
+    try {
+      await const MethodChannel('org.fossdrop/background')
+          .invokeMethod<void>('receiverSettings', {'battery': battery});
+    } on PlatformException {
+      if (mounted) model.notice('Could not open Android settings.');
+    }
+  }
+
   Future<void> pick({bool files = false}) async {
     setState(() => picking = true);
     try {
@@ -864,7 +873,7 @@ class _HomeState extends State<Home> {
             title: const Text('Background receiving'),
             subtitle: Text(
               Platform.isAndroid
-                  ? 'Keep listening with a persistent notification.'
+                  ? 'Keep listening for files while FossDrop is in the background.'
                   : 'Close to the system tray. Choose Quit there to stop.',
             ),
             value: model.background.enabled,
@@ -872,6 +881,23 @@ class _HomeState extends State<Home> {
                 ? null
                 : model.background.setEnabled,
           ),
+          if (Platform.isAndroid && model.background.enabled)
+            Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: () => _receiverSettings(battery: false),
+                    child: const Text('Ongoing notification'),
+                  ),
+                  TextButton(
+                    onPressed: () => _receiverSettings(battery: true),
+                    child: const Text('Unrestricted battery'),
+                  ),
+                ],
+              ),
+            ),
           if (model.radios case final radios?) radioOptions(radios),
           SwitchListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 4),

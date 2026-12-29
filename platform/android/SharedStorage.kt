@@ -30,20 +30,23 @@ internal object SharedStorage {
     fun content(app: Context, id: String): Uri =
         FileProvider.getUriForFile(app, app.packageName + ".shared", file(id))
 
+    fun entry(file: File, id: String): Map<String, Any> {
+        val folder = file.isDirectory
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase())
+        return mapOf("id" to id, "name" to file.name, "folder" to folder,
+            "image" to (mime?.startsWith("image/") == true),
+            "size" to if (folder) -1L else file.length(), "modified" to file.lastModified())
+    }
+
     fun list(id: String?, rows: MutableList<Map<String, Any>>): Boolean {
         check(Build.VERSION.SDK_INT >= 30)
         val dir = file(id)
-        val types = MimeTypeMap.getSingleton()
         Files.newDirectoryStream(dir.toPath()).use { children ->
             for (child in children) {
-                val entry = child.toFile()
-                if (Files.isSymbolicLink(child) || !entry.canRead()) continue
+                val file = child.toFile()
+                if (Files.isSymbolicLink(child) || !file.canRead()) continue
                 if (rows.size == 1000) return true
-                val folder = entry.isDirectory
-                val mime = types.getMimeTypeFromExtension(entry.extension.lowercase())
-                rows.add(mapOf("id" to (if (id == null) entry.name else "$id/${entry.name}"),
-                    "name" to entry.name, "folder" to folder, "image" to (mime?.startsWith("image/") == true),
-                    "size" to if (folder) -1L else entry.length(), "modified" to entry.lastModified()))
+                rows.add(entry(file, if (id == null) file.name else "$id/${file.name}"))
             }
         }
         return false

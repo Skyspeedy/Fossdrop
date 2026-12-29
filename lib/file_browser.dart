@@ -20,13 +20,16 @@ class FileBrowser extends StatefulWidget {
 
 typedef _Folder = ({String id, String name});
 typedef _Entry = ({
+  String tree,
   String id,
   String name,
+  String? location,
   bool folder,
   bool image,
   int size,
   int? modified,
 });
+typedef _EntryKey = ({String tree, String id});
 typedef _Origin = ({String tree, String? parent, _Entry item});
 
 enum _FileSort {
@@ -41,7 +44,8 @@ enum _FileSort {
   final String label;
 }
 
-class _FileBrowserState extends State<FileBrowser> {
+class _FileBrowserState extends State<FileBrowser>
+    with SingleTickerProviderStateMixin {
   static const _storage = (id: 'shared:primary', name: 'Internal storage');
   bool? _storageAccess;
   List<_Folder> _roots = [];
@@ -50,23 +54,39 @@ class _FileBrowserState extends State<FileBrowser> {
   bool _loading = true, _picking = false, _limited = false;
   String? _error;
   final _search = TextEditingController();
+  late final _tabs = TabController(length: 2, vsync: this);
   final _favorites = <String>{};
-  final _selected = <String>{};
+  final _selected = <_EntryKey>{};
   final _recents = <String>[];
   bool _showFavorites = false, _showRecent = false;
+  bool _recentTab = false;
   _FileSort _sort = _FileSort.nameAscending;
   bool _multiSelect = false;
   bool _writable = false;
   ({String action, _Origin origin})? _pending;
   String? get _directory => _trail.length > 1 ? _trail.last.id : null;
   _Origin _origin(_Entry item) =>
-      (tree: _trail.first.id, parent: _directory, item: item);
+      (tree: item.tree, parent: _directory, item: item);
+  _EntryKey _key(_Entry item) => (tree: item.tree, id: item.id);
+  bool _isImage(_Entry item) =>
+      !item.folder && (item.image || kindOf(item.name) == ContentKind.image);
+
+  _Entry _entry(Map<Object?, Object?> row, String tree) => (
+    tree: tree,
+    id: row['id'] as String,
+    name: row['name'] as String,
+    location: row['location'] as String?,
+    folder: row['folder'] == true,
+    image: row['image'] == true,
+    size: row['size'] as int,
+    modified: row['modified'] as int?,
+  );
 
   Future<void> _toggleFavorite(_Entry item) async {
     setState(() => _picking = true);
     try {
       final added = await platform.invokeMethod<bool>('toggleFavorite', {
-        'tree': _trail.first.id,
+        'tree': item.tree,
         'id': item.id,
       });
       if (!mounted) return;
@@ -85,6 +105,7 @@ class _FileBrowserState extends State<FileBrowser> {
   @override
   void dispose() {
     _search.dispose();
+    _tabs.dispose();
     super.dispose();
   }
 
@@ -116,7 +137,16 @@ class _FileBrowserState extends State<FileBrowser> {
       if (!mounted) return;
     }
     try {
-      if (_trail.isEmpty) {
+      if (_recentTab) {
+        final rows = await platform.invokeListMethod<Map<Object?, Object?>>(
+          'recentEntries',
+          {'images': widget.images},
+        );
+        if (!mounted) return;
+        _entries = [
+          for (final row in rows ?? []) _entry(row, row['tree'] as String),
+        ];
+      } else if (_trail.isEmpty) {
         _storageAccess = await platform.invokeMethod<bool>('storageAccess');
         if (!mounted) return;
         final roots =
@@ -147,14 +177,7 @@ class _FileBrowserState extends State<FileBrowser> {
         _entries = [
           for (final Map<Object?, Object?> row
               in (list?['entries'] as List? ?? []))
-            (
-              id: row['id'] as String,
-              name: row['name'] as String,
-              folder: row['folder'] == true,
-              image: row['image'] == true,
-              size: row['size'] as int,
-              modified: row['modified'] as int?,
-            ),
+            _entry(row, _trail.first.id),
         ];
       }
     } catch (_) {
@@ -222,24 +245,30 @@ class _FileBrowserState extends State<FileBrowser> {
     unawaited(_load());
   }
 
-  Future<void> _choose([_Entry? entry]) async {
+  void _switchTab(bool recent) {
+    if (_recentTab == recent) return;
+    if (_loading || _picking) {
+      _tabs.index = _recentTab ? 1 : 0;
+      return;
+    }
+    _recentTab = recent;
+    _multiSelect = false;
+    _selected.clear();
+    _search.clear();
+    unawaited(_load());
+  }
+
+  Future<void> _choose({_Entry? entry, bool photoPicker = false}) async {
     setState(() {
       _picking = true;
       _error = null;
     });
     try {
       final source = entry == null
-          ? await chooseFile(images: widget.images)
-          : (await platform.invokeMapMethod<Object?, Object?>('folderPick', {
-              'tree': _trail.first.id,
-              'id': entry.id,
-            }));
+          ? await chooseFile(images: widget.images, photoPicker: photoPicker)
+          : await _pickEntry(entry);
       if (!mounted || source == null) return;
-      Navigator.pop<List<Source>>(context, [
-        source is Source
-            ? source
-            : Source.android(source as Map<Object?, Object?>),
-      ]);
+      Navigator.pop<List<Source>>(context, [source]);
     } catch (_) {
       if (mounted)
         setState(
@@ -251,6 +280,14 @@ class _FileBrowserState extends State<FileBrowser> {
     }
   }
 
+  Future<Source?> _pickEntry(_Entry item) async {
+    final raw = await platform.invokeMapMethod<Object?, Object?>('folderPick', {
+      'tree': item.tree,
+      'id': item.id,
+    });
+    return raw == null ? null : Source.android(raw);
+  }
+
   Future<void> _chooseSelected() async {
     if (_selected.isEmpty) return;
     setState(() {
@@ -260,17 +297,14 @@ class _FileBrowserState extends State<FileBrowser> {
     try {
       final sources = <Source>[];
       final selected =
-          _entries.where((item) => _selected.contains(item.id)).toList()
+          _entries.where((item) => _selected.contains(_key(item))).toList()
             ..sort(_compareNames);
       for (final item in selected) {
         if (!mounted) return;
-        final raw = await platform.invokeMapMethod<Object?, Object?>(
-          'folderPick',
-          {'tree': _trail.first.id, 'id': item.id},
-        );
-        if (raw == null)
+        final source = await _pickEntry(item);
+        if (source == null)
           throw StateError('Selected file is no longer available');
-        sources.add(Source.android(raw));
+        sources.add(source);
       }
       if (mounted) Navigator.pop<List<Source>>(context, sources);
     } catch (_) {
@@ -298,7 +332,9 @@ class _FileBrowserState extends State<FileBrowser> {
             if (!item.folder)
               Text('Size: ${item.size < 0 ? 'Unknown' : fileSize(item.size)}'),
             Text('Modified: ${_modifiedDate(context, item.modified)}'),
-            Text('Location: ${_trail.map((e) => e.name).join(' / ')}'),
+            Text(
+              'Location: ${item.location ?? _trail.map((e) => e.name).join(' / ')}',
+            ),
           ],
         ),
         actions: [
@@ -372,7 +408,7 @@ class _FileBrowserState extends State<FileBrowser> {
     try {
       final raw = await platform.invokeMapMethod<Object?, Object?>(
         'folderPreview',
-        {'tree': _trail.first.id, 'id': item.id},
+        {'tree': item.tree, 'id': item.id},
       );
       if (raw == null) return;
       final source = Source.android(raw);
@@ -461,13 +497,27 @@ class _FileBrowserState extends State<FileBrowser> {
   Future<void> _open(_Entry item) async {
     try {
       await platform.invokeMethod<void>('openEntry', {
-        'tree': _trail.first.id,
+        'tree': item.tree,
         'id': item.id,
       });
     } on PlatformException {
       if (mounted)
         setState(() => _error = 'No Android app can open this file.');
     }
+  }
+
+  void _toggleSelected(_EntryKey key) => setState(() {
+    if (!_selected.add(key)) _selected.remove(key);
+  });
+
+  Widget _entryIcon(_Entry item) {
+    if (item.folder) return const Icon(Icons.folder_outlined);
+    if (!_isImage(item)) return const Icon(Icons.insert_drive_file_outlined);
+    return _Thumbnail(
+      key: ValueKey((_key(item), item.modified, item.size)),
+      tree: item.tree,
+      id: item.id,
+    );
   }
 
   Future<String?> _askName(String name, {bool copy = false}) async {
@@ -663,24 +713,17 @@ class _FileBrowserState extends State<FileBrowser> {
       final busy = _loading || _picking;
       final root = _trail.isEmpty;
       final choosing = _pending != null;
-      final items =
-          _entries
-              .where(
-                (item) =>
-                    item.folder ||
-                    !widget.images ||
-                    item.image ||
-                    kindOf(item.name) == ContentKind.image,
-              )
-              .where(
-                (item) => item.name.toLowerCase().contains(
-                  _search.text.toLowerCase(),
-                ),
-              )
-              .where((item) => !_showFavorites || _favorites.contains(item.id))
-              .where((item) => !_showRecent || _recents.contains(item.id))
-              .toList()
-            ..sort(_compareEntries);
+      final browseRoot = root && !_recentTab;
+      final items = _entries
+          .where((item) => item.folder || !widget.images || _isImage(item))
+          .where(
+            (item) =>
+                item.name.toLowerCase().contains(_search.text.toLowerCase()),
+          )
+          .where((item) => !_showFavorites || _favorites.contains(item.id))
+          .where((item) => !_showRecent || _recents.contains(item.id))
+          .toList();
+      if (!_recentTab) items.sort(_compareEntries);
       return PopScope(
         canPop: root && !_picking,
         onPopInvokedWithResult: (didPop, _) {
@@ -694,6 +737,16 @@ class _FileBrowserState extends State<FileBrowser> {
             title: Text(
               root ? (widget.images ? 'Images' : 'Files') : _trail.last.name,
             ),
+            bottom: root && !choosing
+                ? TabBar(
+                    controller: _tabs,
+                    onTap: (index) => _switchTab(index == 1),
+                    tabs: const [
+                      Tab(text: 'Browse'),
+                      Tab(text: 'Recent'),
+                    ],
+                  )
+                : null,
             actions: [
               if (!root && !choosing)
                 IconButton(
@@ -725,7 +778,7 @@ class _FileBrowserState extends State<FileBrowser> {
                   icon: const Icon(Icons.sort),
                   onPressed: busy ? null : _chooseSort,
                 ),
-              if (!root && !choosing)
+              if (!browseRoot && !choosing)
                 IconButton(
                   tooltip: _multiSelect
                       ? 'Select one file'
@@ -745,12 +798,24 @@ class _FileBrowserState extends State<FileBrowser> {
           bottomNavigationBar: _destinationBar(busy),
           body: SafeArea(
             child: CustomScrollView(
+              key: ValueKey((
+                _recentTab,
+                _trail.isEmpty ? null : _trail.last.id,
+              )),
               slivers: [
                 SliverToBoxAdapter(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (root) ...[
+                      if (browseRoot) ...[
+                        if (widget.images && !choosing)
+                          ListTile(
+                            leading: const Icon(Icons.photo_library_outlined),
+                            title: const Text('Open Android photo picker'),
+                            onTap: busy
+                                ? null
+                                : () => _choose(photoPicker: true),
+                          ),
                         if (_storageAccess != null)
                           ListTile(
                             leading: const Icon(Icons.phone_android),
@@ -774,7 +839,11 @@ class _FileBrowserState extends State<FileBrowser> {
                         if (!choosing)
                           ListTile(
                             leading: const Icon(Icons.open_in_new),
-                            title: const Text('Browse all files with Android'),
+                            title: Text(
+                              widget.images
+                                  ? 'Browse images with Android Files'
+                                  : 'Browse all files with Android',
+                            ),
                             onTap: busy ? null : () => _choose(),
                           ),
                         if (_roots.isEmpty && _storageAccess == null)
@@ -799,14 +868,16 @@ class _FileBrowserState extends State<FileBrowser> {
                                   ),
                           ),
                       ],
-                      if (!root)
+                      if (!browseRoot)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                           child: TextField(
                             controller: _search,
                             decoration: InputDecoration(
                               prefixIcon: const Icon(Icons.search),
-                              hintText: 'Search this folder',
+                              hintText: _recentTab
+                                  ? 'Search recent files'
+                                  : 'Search this folder',
                               suffixIcon: IconButton(
                                 tooltip: 'Clear search',
                                 icon: const Icon(Icons.clear),
@@ -838,7 +909,7 @@ class _FileBrowserState extends State<FileBrowser> {
                             'Showing up to 1,000 entries. Use Android’s picker for the full folder.',
                           ),
                         ),
-                      if (_multiSelect && !root)
+                      if (_multiSelect && !browseRoot)
                         Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 16,
@@ -852,55 +923,62 @@ class _FileBrowserState extends State<FileBrowser> {
                             label: Text('Share ${_selected.length} selected'),
                           ),
                         ),
-                      if (!busy && !root && !choosing && items.isEmpty)
-                        const ListTile(
+                      if (!busy && !browseRoot && !choosing && items.isEmpty)
+                        ListTile(
                           subtitle: Text(
-                            'This folder has no selectable files.',
+                            _recentTab
+                                ? (_search.text.isNotEmpty
+                                      ? 'No matching recent files.'
+                                      : 'Files picked in this browser will appear here.')
+                                : 'This folder has no selectable files.',
                           ),
                         ),
                     ],
                   ),
                 ),
                 SliverList.builder(
-                  itemCount: root ? 0 : items.length,
+                  itemCount: browseRoot ? 0 : items.length,
                   itemBuilder: (context, index) {
                     final item = items[index];
-                    final selected = _selected.contains(item.id);
+                    final key = _key(item);
+                    final selected = _selected.contains(key);
+                    final icon = _entryIcon(item);
+                    final size = !item.folder && item.size >= 0
+                        ? fileSize(item.size)
+                        : null;
+                    final subtitle = [item.location, size].nonNulls.join(' · ');
                     return ListTile(
-                      leading: item.folder
-                          ? const Icon(Icons.folder_outlined)
-                          : _multiSelect
-                          ? Checkbox(
-                              value: selected,
-                              onChanged: busy
-                                  ? null
-                                  : (_) => setState(() {
-                                      if (selected) {
-                                        _selected.remove(item.id);
-                                      } else {
-                                        _selected.add(item.id);
-                                      }
-                                    }),
+                      key: ValueKey(key),
+                      leading: _multiSelect && !item.folder
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Checkbox(
+                                  value: selected,
+                                  onChanged: busy
+                                      ? null
+                                      : (_) => _toggleSelected(key),
+                                ),
+                                if (_isImage(item)) icon,
+                              ],
                             )
-                          : const Icon(Icons.insert_drive_file_outlined),
+                          : icon,
                       title: Text(item.name),
-                      subtitle: !item.folder && item.size >= 0
-                          ? Text(fileSize(item.size))
-                          : null,
+                      subtitle: subtitle.isEmpty
+                          ? null
+                          : Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                       enabled: !choosing || item.folder,
                       onTap: busy || (choosing && !item.folder)
                           ? null
                           : item.folder
                           ? () => _go((id: item.id, name: item.name))
                           : _multiSelect
-                          ? () => setState(() {
-                              if (selected) {
-                                _selected.remove(item.id);
-                              } else {
-                                _selected.add(item.id);
-                              }
-                            })
-                          : () => _choose(item),
+                          ? () => _toggleSelected(key)
+                          : () => _choose(entry: item),
                       onLongPress: busy || item.folder || choosing
                           ? null
                           : () => _preview(item),
@@ -920,14 +998,15 @@ class _FileBrowserState extends State<FileBrowser> {
                                   _destination(action, item);
                               },
                               itemBuilder: (context) => [
-                                PopupMenuItem(
-                                  value: 'favorite',
-                                  child: Text(
-                                    _favorites.contains(item.id)
-                                        ? 'Remove favorite'
-                                        : 'Add favorite',
+                                if (!_recentTab)
+                                  PopupMenuItem(
+                                    value: 'favorite',
+                                    child: Text(
+                                      _favorites.contains(item.id)
+                                          ? 'Remove favorite'
+                                          : 'Add favorite',
+                                    ),
                                   ),
-                                ),
                                 const PopupMenuItem(
                                   value: 'preview',
                                   child: Text('Preview'),
@@ -940,25 +1019,27 @@ class _FileBrowserState extends State<FileBrowser> {
                                   value: 'details',
                                   child: Text('Details'),
                                 ),
-                                PopupMenuItem(
-                                  value: 'rename',
-                                  enabled: _writable,
-                                  child: const Text('Rename'),
-                                ),
-                                const PopupMenuItem(
-                                  value: 'copy',
-                                  child: Text('Copy'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'move',
-                                  enabled: _writable,
-                                  child: const Text('Move'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'delete',
-                                  enabled: _writable,
-                                  child: const Text('Delete'),
-                                ),
+                                if (!_recentTab) ...[
+                                  PopupMenuItem(
+                                    value: 'rename',
+                                    enabled: _writable,
+                                    child: const Text('Rename'),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'copy',
+                                    child: Text('Copy'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'move',
+                                    enabled: _writable,
+                                    child: const Text('Move'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'delete',
+                                    enabled: _writable,
+                                    child: const Text('Delete'),
+                                  ),
+                                ],
                               ],
                             ),
                     );
@@ -970,5 +1051,43 @@ class _FileBrowserState extends State<FileBrowser> {
         ),
       );
     },
+  );
+}
+
+class _Thumbnail extends StatefulWidget {
+  const _Thumbnail({required this.tree, required this.id, super.key});
+
+  final String tree, id;
+
+  @override
+  State<_Thumbnail> createState() => _ThumbnailState();
+}
+
+class _ThumbnailState extends State<_Thumbnail> {
+  late final _bytes = platform.invokeMethod<Uint8List>('folderThumbnail', {
+    'tree': widget.tree,
+    'id': widget.id,
+  });
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 40,
+    child: FutureBuilder<Uint8List?>(
+      future: _bytes,
+      builder: (context, snapshot) {
+        const fallback = Icon(Icons.image_outlined);
+        final bytes = snapshot.data;
+        if (bytes == null) return fallback;
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(5),
+          child: Image.memory(
+            bytes,
+            fit: BoxFit.cover,
+            excludeFromSemantics: true,
+            errorBuilder: (_, _, _) => fallback,
+          ),
+        );
+      },
+    ),
   );
 }

@@ -351,7 +351,10 @@ void main() {
       session.select(null);
       const fixtureName = 'selection.txt';
       const fixtureText = 'FossDrop picker fixture\n';
-      Future<void> browseFiles({bool shortcut = false}) async {
+      Future<void> browseFiles({
+        bool shortcut = false,
+        bool images = false,
+      }) async {
         await tester.pumpAndSettle();
         await tester.drag(find.byType(ListView), const Offset(0, 1000));
         await tester.pumpAndSettle();
@@ -360,7 +363,7 @@ void main() {
         } else {
           await tapVisible(find.text('Send'));
           await tester.pumpAndSettle();
-          await tester.tap(find.text('File'));
+          await tester.tap(find.text(images ? 'Image' : 'File'));
         }
         await tester.pumpAndSettle();
         await until(
@@ -412,6 +415,15 @@ void main() {
         );
       }
 
+      await browseFiles(images: true);
+      await tapVisible(find.text('Open Android photo picker'));
+      await android('photo');
+      await until(
+        () => find.byType(LinearProgressIndicator).evaluate().isEmpty,
+        'cancel Android photo picker',
+      );
+      expect(session.sharing, isNull);
+      await tester.pageBack();
       await browseFiles();
       await tapVisible(find.text('Browse all files with Android'));
       await android('pick');
@@ -434,7 +446,16 @@ void main() {
         'list granted folder',
       );
       await checkSortOrders();
-      await tapVisible(find.byType(PopupMenuButton<String>));
+      Future<void> fileMenu(String name) => tapVisible(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text(name),
+            matching: find.byType(ListTile),
+          ),
+          matching: find.byType(PopupMenuButton<String>),
+        ),
+      );
+      await fileMenu(fixtureName);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Add favorite'));
       await tester.pumpAndSettle();
@@ -448,6 +469,17 @@ void main() {
       session.select(null);
 
       await browseFiles();
+      await tapVisible(find.text('Recent'));
+      await until(
+        () => find.text(fixtureName).evaluate().isNotEmpty,
+        'recent pick',
+      );
+      await tapVisible(find.text(fixtureName));
+      await until(() => session.sharing != null, 'select document from Recent');
+      expect(await session.sharing!.readText(), fixtureText);
+      session.select(null);
+      await browseFiles();
+      await until(() => folder.evaluate().isNotEmpty, 'return to locations');
       expect(folder, findsOneWidget);
       await tapVisible(folder);
       await until(
@@ -556,6 +588,20 @@ void main() {
       await until(() => folder.evaluate().isNotEmpty, 'back to locations');
       await tapVisible(find.byTooltip('Remove folder access'));
       await until(() => folder.evaluate().isEmpty, 'remove folder grant');
+      await tapVisible(find.text('Recent'));
+      await until(
+        () => find
+            .text('Files picked in this browser will appear here.')
+            .evaluate()
+            .isNotEmpty,
+        'removed grant absent from recents',
+      );
+      expect(find.text(fixtureName), findsNothing);
+      await tapVisible(find.text('Browse'));
+      await until(
+        () => find.byType(LinearProgressIndicator).evaluate().isEmpty,
+        'reopen locations',
+      );
       expect(await platform.invokeMethod<bool>('storageAccess'), isTrue);
       await tapVisible(find.text('Internal storage'));
       await until(() => folder.evaluate().isNotEmpty, 'browse shared storage');
@@ -567,7 +613,7 @@ void main() {
       );
       await checkSortOrders(reopened: true);
       await exerciseEdits('shared:primary', '000FossDropFixture');
-      await tapVisible(find.byType(PopupMenuButton<String>));
+      await fileMenu(fixtureName);
       await tester.pumpAndSettle();
       await tapVisible(find.text('Delete'));
       await tester.pumpAndSettle();
@@ -584,6 +630,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.text('Close').hitTestable());
       await tester.pumpAndSettle();
+      await until(
+        () => find
+            .descendant(
+              of: find.ancestor(
+                of: find.text('thumbnail.png'),
+                matching: find.byType(ListTile),
+              ),
+              matching: find.byType(Image),
+            )
+            .evaluate()
+            .isNotEmpty,
+        'inline image thumbnail',
+      );
       await tapVisible(find.text(fixtureName));
       await until(
         () => session.sharing != null,
@@ -593,7 +652,18 @@ void main() {
       debugPrint('Android original readable after direct preview');
       session.select(null);
       await browseFiles(shortcut: true);
-      await tester.pageBack();
+      await tapVisible(find.text('Recent'));
+      await until(
+        () => find.text(fixtureName).evaluate().isNotEmpty,
+        'direct storage recent pick',
+      );
+      await tapVisible(find.text(fixtureName));
+      await until(
+        () => session.sharing != null,
+        'select shared file from Recent',
+      );
+      expect(await session.sharing!.readText(), fixtureText);
+      session.select(null);
       await tester.pumpAndSettle();
       offscreen = true;
       await android('home');

@@ -127,6 +127,13 @@ synthetic camera frames do not count as real phones.
   dialog. [Download the Android artifact][m2finalapk] and extract
   `app-debug.apk`. See [install notes](../README.md#051-test-builds) before
   replacing a previously installed debug build.
+- [ ] Android picker refinements: system photo picker, a Recent tab across
+  accessible locations, and inline image thumbnails. CI evidence pending;
+  physical-phone behaviour is **UNVERIFIED**.
+- [ ] Add optional ongoing-notification and battery controls for Android
+  background receiving. Physical-phone behaviour is **UNVERIFIED**.
+- [ ] Use a persistent signing key for Android updates and add an in-app update
+  flow. Publishing a release requires owner approval.
 - [ ] Run the M2 physical-phone checklist. **UNVERIFIED**.
 
 ### M2 physical-phone checklist

@@ -148,6 +148,10 @@ select the file again.
   or the received row for a local preview (up to 16 MiB; 16 MP for JPEG and
   8 MP for static PNG).
   Other formats and larger images can still be transferred and saved.
+* On Android, **Send → Image → Open Android photo picker** opens the system
+  photo picker (or the image-only Files picker on older devices). **Recent** in
+  the built-in browser shows earlier picks from locations FossDrop can still
+  access. Image rows show a small thumbnail when available.
 * On Android try **Share → FossDrop** from another app with one image or plain
   text. Check the selection before choosing a recipient. Try declining first,
   then accepting, saving a copy and clearing. No automatic opening or copying.
@@ -187,7 +191,13 @@ Background receiving defaults to off and is separate from the per-device
   check sender, filename and size, and **Decline**. Send again and **Accept**
   from the alert while unlocked. Check the completion notification. Tap it and
   verify the file in **Recently received**. Repeat by tapping the incoming
-  alert itself and approving in the app. On the lock screen, unlock to respond.
+   alert itself and approving in the app. On the lock screen, unlock to respond.
+   To hide only the listening notification, tap **Ongoing notification** and
+   turn off Android's **Background receiving** notification category if your
+   phone allows it. Leave **Incoming files** enabled. **Unrestricted battery**
+   requests a battery optimisation exemption; some phones also have separate
+   battery or auto-start settings. The foreground service remains visible in
+   Android's active-apps panel where supported.
 * **Windows/Linux:** turn on **Background receiving** and close the window.
   Check the tray (also the hidden icons area on Windows). On Linux without
   a tray host, the window minimizes instead. Send a file; open the notification

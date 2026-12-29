@@ -5,10 +5,12 @@ import android.Manifest
 import android.app.*
 import android.content.*
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -65,14 +67,33 @@ object ReceiverHost {
     }
 
     private fun allowed(): Boolean = manager.areNotificationsEnabled() &&
-        (Build.VERSION.SDK_INT < 26 || listOf(STATUS, INCOMING).all {
-            manager.getNotificationChannel(it)?.importance != NotificationManager.IMPORTANCE_NONE
-        })
+        (Build.VERSION.SDK_INT < 26 ||
+            manager.getNotificationChannel(INCOMING)?.importance != NotificationManager.IMPORTANCE_NONE)
 
     private fun handle(call: MethodCall, reply: MethodChannel.Result) {
         val job = call.argument<String>("job") ?: ""
         try {
             when (call.method) {
+                "receiverSettings" -> {
+                    val host = activity ?: return reply.error("settings", "No attached activity", null)
+                    val battery = call.argument<Boolean>("battery") == true
+                    val packageUri = Uri.parse("package:${app.packageName}")
+                    val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
+                    val exempt = app.getSystemService(android.os.PowerManager::class.java)
+                        ?.isIgnoringBatteryOptimizations(app.packageName) == true
+                    val intent = when {
+                        battery && !exempt -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri)
+                        battery || Build.VERSION.SDK_INT < 26 -> details
+                        else -> Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, app.packageName)
+                            .putExtra(Settings.EXTRA_CHANNEL_ID, STATUS)
+                    }
+                    try {
+                        host.startActivity(intent)
+                    } catch (_: ActivityNotFoundException) {
+                        host.startActivity(details)
+                    }
+                }
                 "enable" -> {
                     val host = activity ?: return reply.error("start", "No attached activity", null)
                     if (running) return reply.success(true)

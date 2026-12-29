@@ -3,21 +3,35 @@ package org.fossdrop.app
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract as Docs
 import android.provider.DocumentsContract.Document as Doc
 import android.provider.OpenableColumns
+import android.util.Size
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 // The file bridge belongs to the retained engine, not to an individual activity.
 internal object FileAccess {
     private val worker = Executors.newSingleThreadExecutor()
+    // Thumbnail I/O must not delay listing, editing or staging a file to send.
+    private val thumbnails = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32))
+    private const val thumbnailSize = 96
     private val main = Handler(Looper.getMainLooper())
     private lateinit var app: Context
     private lateinit var channel: MethodChannel
@@ -89,9 +103,9 @@ internal object FileAccess {
         else require(Docs.isTreeUri(tree) && resolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission })
     }
 
-    // Only document IDs or relative paths are stored. Resolve them against a fresh directory
-    // listing so revoked, moved or deleted documents cannot be reopened here.
+    // Store only local history for the browser, and resolve each entry under a current grant.
     private val history get() = app.getSharedPreferences("browser", Context.MODE_PRIVATE)
+    private data class Recent(val id: String, val picked: Long)
 
     fun sortOrder(order: String?, result: MethodChannel.Result) {
         worker.execute {
@@ -105,18 +119,29 @@ internal object FileAccess {
         }
     }
 
-    private fun recents(tree: Uri): MutableList<String> {
+    private fun recents(tree: Uri): MutableList<Recent> {
         val ids = try {
             JSONArray(history.getString("recent:$tree", "[]") ?: "[]")
         } catch (_: org.json.JSONException) { JSONArray() }
-        return MutableList(minOf(ids.length(), 20)) { ids.optString(it) }
+        return (0 until minOf(ids.length(), 20)).mapNotNull { index ->
+            when (val value = ids.opt(index)) {
+                is String -> Recent(value, 0) // Previously stored in per-location order.
+                is JSONObject -> value.optString("id").takeIf { it.isNotEmpty() }
+                    ?.let { Recent(it, value.optLong("picked")) }
+                else -> null
+            }
+        }.toMutableList()
     }
 
-    private fun remember(tree: Uri, id: String) {
+    private fun encodeRecents(entries: List<Recent>) = JSONArray(entries.take(20).map {
+        JSONObject().put("id", it.id).put("picked", it.picked)
+    }).toString()
+
+    private fun remember(tree: Uri, id: String, picked: Long = System.currentTimeMillis()) {
         val ids = recents(tree)
-        ids.remove(id)
-        ids.add(0, id)
-        history.edit().putString("recent:$tree", JSONArray(ids.take(20)).toString()).apply()
+        ids.removeAll { it.id == id }
+        ids.add(0, Recent(id, picked))
+        history.edit().putString("recent:$tree", encodeRecents(ids.sortedByDescending { it.picked })).apply()
     }
 
     private fun writable(tree: Uri): Boolean = if (tree == SharedStorage.root) SharedStorage.allowed() == true
@@ -125,23 +150,23 @@ internal object FileAccess {
     private fun updateHistory(tree: Uri, oldId: String, destination: Uri, newId: String?) {
         val stars = history.getStringSet("stars:$tree", emptySet()).orEmpty().toMutableSet()
         val ids = recents(tree)
-        val index = ids.indexOf(oldId)
+        val index = ids.indexOfFirst { it.id == oldId }
         val starred = stars.remove(oldId)
         val editor = history.edit()
-        if (index >= 0) ids.removeAt(index)
+        val recent = if (index >= 0) ids.removeAt(index) else null
         if (newId != null) {
             if (destination == tree) {
                 if (starred) stars.add(newId)
-                if (index >= 0) ids.add(index, newId)
+                if (recent != null) ids.add(index, recent.copy(id = newId))
             } else {
-                if (index >= 0) remember(destination, newId)
+                if (recent != null) remember(destination, newId, recent.picked)
                 if (starred) {
                     val key = "stars:$destination"
                     editor.putStringSet(key, history.getStringSet(key, emptySet()).orEmpty() + newId)
                 }
             }
         }
-        editor.putStringSet("stars:$tree", stars).putString("recent:$tree", JSONArray(ids).toString()).apply()
+        editor.putStringSet("stars:$tree", stars).putString("recent:$tree", encodeRecents(ids)).apply()
     }
 
     fun edit(call: MethodCall, result: MethodChannel.Result) {
@@ -185,13 +210,7 @@ internal object FileAccess {
         worker.execute {
             try {
                 val value = when (method) {
-                    "folders" -> resolver.persistedUriPermissions.mapNotNull { grant ->
-                        val uri = grant.uri
-                        if (!grant.isReadPermission || !Docs.isTreeUri(uri)) return@mapNotNull null
-                        val doc = Docs.buildDocumentUriUsingTree(uri, Docs.getTreeDocumentId(uri))
-                        val label = try { name(doc) } catch (_: Exception) { null }
-                        mapOf("uri" to uri.toString(), "name" to (label ?: Docs.getTreeDocumentId(uri)))
-                    }
+                    "folders" -> grantedTrees().map { mapOf("uri" to it.toString(), "name" to treeName(it)) }
                     "folderEntries" -> {
                         val root = root(requireNotNull(tree))
                         val rows = mutableListOf<Map<String, Any>>()
@@ -200,7 +219,7 @@ internal object FileAccess {
                         val stars = history.getStringSet("stars:$root", emptySet()).orEmpty()
                         mapOf("entries" to rows, "limited" to limited, "writable" to writable(root),
                             "favorites" to rows.mapNotNull { it["id"] as? String }.filter { it in stars },
-                            "recents" to recents(root))
+                            "recents" to recents(root).map { it.id })
                     }
                     "toggleFavorite" -> {
                         val root = root(requireNotNull(tree))
@@ -254,22 +273,128 @@ internal object FileAccess {
         }
     }
 
+    private fun grantedTrees() = resolver.persistedUriPermissions.filter {
+        it.isReadPermission && Docs.isTreeUri(it.uri)
+    }.map { it.uri }
+
+    private fun treeName(tree: Uri): String {
+        if (tree == SharedStorage.root) return "Internal storage"
+        val id = Docs.getTreeDocumentId(tree)
+        return try { name(Docs.buildDocumentUriUsingTree(tree, id)) ?: id }
+        catch (_: Exception) { id }
+    }
+
+    fun recent(images: Boolean, result: MethodChannel.Result) {
+        worker.execute {
+            try {
+                val entries = recentEntries(images)
+                main.post { result.success(entries) }
+            } catch (_: Exception) {
+                main.post { result.error("access", "Check local folder access", null) }
+            }
+        }
+    }
+
+    private fun recentEntries(images: Boolean): List<Map<String, Any>> {
+        val trees = grantedTrees() + listOfNotNull(SharedStorage.root.takeIf { SharedStorage.allowed() == true })
+        val labels = mutableMapOf<Uri, String>()
+        return trees.flatMap { tree -> recents(tree).map { tree to it } }
+            .sortedByDescending { it.second.picked }.asSequence().mapNotNull { (tree, recent) ->
+                try {
+                    val row = if (tree == SharedStorage.root) {
+                        val file = SharedStorage.file(recent.id)
+                        if (!file.isFile || !file.canRead()) return@mapNotNull null
+                        SharedStorage.entry(file, recent.id)
+                    } else {
+                        val doc = Docs.buildDocumentUriUsingTree(tree, recent.id)
+                        resolver.query(doc, documentColumns, null, null, null)?.use { cursor ->
+                            if (cursor.moveToFirst()) documentEntry(cursor) else null
+                        }
+                    }
+                    if (row == null || row["folder"] == true) return@mapNotNull null
+                    if (images && row["image"] != true && (row["name"] as String)
+                            .substringAfterLast('.', "").lowercase() !in imageExtensions) return@mapNotNull null
+                    row + mapOf("tree" to tree.toString(), "location" to labels.getOrPut(tree) { treeName(tree) })
+                } catch (_: Exception) {
+                    null // The file may have moved or the grant may have been revoked.
+                }
+            }.take(20).toList()
+    }
+
+    private val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "avif")
+
+    fun thumbnail(tree: String?, id: String?, result: MethodChannel.Result) {
+        try {
+            thumbnails.execute {
+                val data = try {
+                    val root = root(requireNotNull(tree))
+                    val docId = requireNotNull(id)
+                    val bitmap = if (root == SharedStorage.root) {
+                        if (Build.VERSION.SDK_INT >= 28) {
+                            val file = SharedStorage.file(docId)
+                            if (file.isFile) decodeThumbnail(ImageDecoder.createSource(file)) else null
+                        } else null
+                    } else {
+                        val doc = Docs.buildDocumentUriUsingTree(root, docId)
+                        val provided = try {
+                            Docs.getDocumentThumbnail(resolver, doc, Size(thumbnailSize, thumbnailSize), null)
+                        } catch (_: Exception) { null }
+                        provided ?: if (Build.VERSION.SDK_INT >= 28)
+                            decodeThumbnail(ImageDecoder.createSource(resolver, doc)) else null
+                    }
+                    bitmap?.let(::encodeThumbnail)
+                } catch (_: Exception) { null }
+                main.post { result.success(data) }
+            }
+        } catch (_: RejectedExecutionException) {
+            result.success(null)
+        }
+    }
+
+    @android.annotation.TargetApi(28)
+    private fun decodeThumbnail(source: ImageDecoder.Source): Bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+        val size = info.size
+        val maxPixels = if (info.mimeType == "image/jpeg") 50_000_000L else 16_000_000L
+        require(size.width > 0 && size.height > 0 && size.width.toLong() * size.height <= maxPixels)
+        val scale = minOf(1.0, thumbnailSize.toDouble() / maxOf(size.width, size.height))
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        decoder.setTargetSize(maxOf(1, (size.width * scale).roundToInt()), maxOf(1, (size.height * scale).roundToInt()))
+    }
+
+    private fun encodeThumbnail(bitmap: Bitmap): ByteArray? {
+        var scaled = bitmap
+        try {
+            val scale = minOf(1.0, thumbnailSize.toDouble() / maxOf(bitmap.width, bitmap.height))
+            if (scale < 1.0) scaled = Bitmap.createScaledBitmap(bitmap,
+                maxOf(1, (bitmap.width * scale).roundToInt()), maxOf(1, (bitmap.height * scale).roundToInt()), true)
+            return ByteArrayOutputStream().use {
+                if (scaled.compress(Bitmap.CompressFormat.PNG, 100, it)) it.toByteArray() else null
+            }
+        } finally {
+            if (scaled !== bitmap) scaled.recycle()
+            bitmap.recycle()
+        }
+    }
+
+    private val documentColumns = arrayOf(Doc.COLUMN_DOCUMENT_ID, Doc.COLUMN_DISPLAY_NAME,
+        Doc.COLUMN_MIME_TYPE, Doc.COLUMN_SIZE, Doc.COLUMN_FLAGS, Doc.COLUMN_LAST_MODIFIED)
+
+    private fun documentEntry(cursor: android.database.Cursor): Map<String, Any>? {
+        if (cursor.getInt(4) and Doc.FLAG_VIRTUAL_DOCUMENT != 0) return null
+        val mime = cursor.getString(2) ?: ""
+        val modified = cursor.getColumnIndex(Doc.COLUMN_LAST_MODIFIED)
+        return mapOf("id" to cursor.getString(0), "name" to (cursor.getString(1) ?: "File"),
+            "folder" to (mime == Doc.MIME_TYPE_DIR), "image" to mime.startsWith("image/"),
+            "size" to if (cursor.isNull(3)) -1L else cursor.getLong(3),
+            "modified" to if (modified < 0 || cursor.isNull(modified)) 0L else cursor.getLong(modified))
+    }
+
     private fun listDocuments(root: Uri, id: String?, rows: MutableList<Map<String, Any>>): Boolean {
         val children = Docs.buildChildDocumentsUriUsingTree(root, id ?: Docs.getTreeDocumentId(root))
-        requireNotNull(resolver.query(children, arrayOf(Doc.COLUMN_DOCUMENT_ID,
-            Doc.COLUMN_DISPLAY_NAME, Doc.COLUMN_MIME_TYPE, Doc.COLUMN_SIZE, Doc.COLUMN_FLAGS,
-            Doc.COLUMN_LAST_MODIFIED),
-            null, null, null)).use { cursor ->
-            val modified = cursor.getColumnIndex(Doc.COLUMN_LAST_MODIFIED)
+        requireNotNull(resolver.query(children, documentColumns, null, null, null)).use { cursor ->
             while (cursor.moveToNext()) {
                 if (rows.size == 1000) return true
-                if (cursor.getInt(4) and Doc.FLAG_VIRTUAL_DOCUMENT != 0) continue
-                val mime = cursor.getString(2) ?: ""
-                rows.add(mapOf("id" to cursor.getString(0),
-                    "name" to (cursor.getString(1) ?: "File"),
-                    "folder" to (mime == Doc.MIME_TYPE_DIR), "image" to mime.startsWith("image/"),
-                    "size" to if (cursor.isNull(3)) -1L else cursor.getLong(3),
-                    "modified" to if (modified < 0 || cursor.isNull(modified)) 0L else cursor.getLong(modified)))
+                documentEntry(cursor)?.let(rows::add)
             }
         }
         return false

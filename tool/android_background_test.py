@@ -1,4 +1,5 @@
 """Drive a fresh AOSP CI emulator during the Flutter integration test."""
+import base64
 import os
 import re
 import socket
@@ -118,6 +119,18 @@ def check(stage):
         adb('shell', 'am', 'start', '-W', '--activity-single-top', '-n',
             PACKAGE + '/.MainActivity', '-a', 'android.intent.action.SEND',
             '-t', 'text/plain', '--es', 'android.intent.extra.TEXT', 'android-shared-text')
+    elif stage == 'photo':
+        deadline = time.monotonic() + 15
+        while True:
+            resumed = [line for line in adb('shell', 'dumpsys', 'activity', 'activities').splitlines()
+                       if 'topResumedActivity=' in line]
+            if any('PhotoPickerActivity' in line for line in resumed):
+                adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+                print('Android system Photo Picker opened and cancelled', flush=True)
+                break
+            if time.monotonic() > deadline:
+                raise AssertionError(f'Android Photo Picker did not open: {resumed}')
+            time.sleep(0.25)
     elif stage == 'pick':
         pick_after_recreation()
     elif stage == 'folder':
@@ -144,7 +157,7 @@ def exercise(server, log):
                            '-d', os.environ['ANDROID_SERIAL'], '--dart-define=FOSSDROP_ADB_TEST=true',
                            'integration_test/sharing_test.dart'], stdout=log, stderr=subprocess.STDOUT) as test:
         try:
-            for stage in ('share', 'pick', 'folder', 'home', 'offer', 'received', 'disabled'):
+            for stage in ('share', 'photo', 'pick', 'folder', 'home', 'offer', 'received', 'disabled'):
                 print(f'Waiting for Android stage: {stage}', flush=True)
                 deadline = time.monotonic() + (360 if stage == 'share' else 120)
                 while True:
@@ -195,6 +208,12 @@ def run():
             adb('shell', 'appops', 'set', '--uid', PACKAGE, 'MANAGE_EXTERNAL_STORAGE', 'allow')
             adb('shell', 'mkdir', '-p', DOCUMENTS + '/Target')
             adb('shell', f"printf 'FossDrop picker fixture\\n' > {DOCUMENTS}/{FILENAME}")
+            # A small valid PNG; the test exercises the native decoder and Flutter row.
+            png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==')
+            with tempfile.NamedTemporaryFile(suffix='.png') as photo:
+                photo.write(png)
+                photo.flush()
+                adb('push', photo.name, DOCUMENTS + '/thumbnail.png')
             sort_dir = DOCUMENTS + '/SortFixtures'
             adb('shell', 'mkdir', '-p', sort_dir + '/Subfolder')
             for name, contents, timestamp in [('alpha.txt', '10 bytes!!', '202012301200'),

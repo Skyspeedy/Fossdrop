@@ -80,10 +80,14 @@ class Source {
       Source(map['path'] as String, map['name'] as String);
 }
 
-Future<Source?> chooseFile({bool images = false}) async {
+Future<Source?> chooseFile({
+  bool images = false,
+  bool photoPicker = false,
+}) async {
   if (Platform.isAndroid) {
     final source = await platform.invokeMapMethod<Object?, Object?>('pick', {
       'images': images,
+      if (photoPicker) 'photoPicker': true,
     });
     return source == null ? null : Source.android(source);
   }

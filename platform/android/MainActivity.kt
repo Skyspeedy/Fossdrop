@@ -2,11 +2,15 @@
 package org.fossdrop.app
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.ext.SdkExtensions
+import android.provider.MediaStore
 import android.provider.Settings
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -42,8 +46,16 @@ class MainActivity : FlutterActivity() {
                 FileAccess.ready(result)
                 return@setMethodCallHandler
             }
+            if (call.method == "recentEntries") {
+                FileAccess.recent(call.argument<Boolean>("images") == true, result)
+                return@setMethodCallHandler
+            }
             if (call.method in setOf("folders", "folderEntries", "folderPick", "forgetFolder", "openEntry", "toggleFavorite", "folderPreview")) {
                 FileAccess.browse(call.method, call.argument("tree"), call.argument("id"), result)
+                return@setMethodCallHandler
+            }
+            if (call.method == "folderThumbnail") {
+                FileAccess.thumbnail(call.argument("tree"), call.argument("id"), result)
                 return@setMethodCallHandler
             }
             if (call.method == "storageAccess") {
@@ -74,12 +86,8 @@ class MainActivity : FlutterActivity() {
                     "pick" -> {
                         response = null
                         FileAccess.pick = result
-                        launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                            type = if (call.argument<Boolean>("images") == true) "image/*" else "*/*"
-                            addCategory(Intent.CATEGORY_OPENABLE)
-                            putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                        }, PICK)
+                        val photoPicker = call.argument<Boolean>("photoPicker") == true
+                        openPicker(call.argument<Boolean>("images") == true || photoPicker, photoPicker)
                     }
                     "openFolder" -> {
                         response = null
@@ -138,6 +146,27 @@ class MainActivity : FlutterActivity() {
 
     @Suppress("DEPRECATION")
     private fun launch(intent: Intent, request: Int) = startActivityForResult(intent, request)
+
+    private fun openPicker(images: Boolean, photoPicker: Boolean) {
+        if (photoPicker && (Build.VERSION.SDK_INT >= 33 ||
+                (Build.VERSION.SDK_INT >= 30 && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.R) >= 2))) {
+            try {
+                launch(Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+                    type = "image/*"
+                    putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                }, PICK)
+                return
+            } catch (_: ActivityNotFoundException) {
+                // The Android image document picker is available on older devices.
+            }
+        }
+        launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            type = if (images) "image/*" else "*/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+            putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }, PICK)
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
