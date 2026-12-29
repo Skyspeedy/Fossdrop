@@ -790,10 +790,13 @@ class _HomeState extends State<Home> {
               )
             else ...[
               if (widget.onAppearance case final open?)
-                IconButton(
-                  tooltip: 'Appearance',
-                  onPressed: () => open(context),
-                  icon: const Icon(Icons.palette_outlined),
+                Semantics(
+                  identifier: 'appearance-settings',
+                  child: IconButton(
+                    tooltip: 'Appearance',
+                    onPressed: () => open(context),
+                    icon: const Icon(Icons.palette_outlined),
+                  ),
                 ),
               FilledButton.icon(
                 onPressed: picking ? null : pick,

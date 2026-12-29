@@ -36,7 +36,8 @@ tr -d '\n' < "$signing/password" | gh secret set ANDROID_RELEASE_PASSWORD
 Use the `fossdrop-android-<version-code>.apk` from a successful private CI run’s
 `android-<run-number>` artifact. Its version code must exceed the last published
 APK. CI checks the certificate and tests replacing a signed build with the next
-one on AOSP. Once distribution is approved and releases are publicly readable,
+one on AOSP, including whether a saved appearance setting survives. Once
+distribution is approved and releases are publicly readable,
 attach the raw APK unchanged to the stable GitHub Release and check that the
 release API exposes the asset’s `sha256:` digest. The updater uses the latest
 stable release, expects one matching APK, and compares its Android version code
