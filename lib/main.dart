@@ -766,6 +766,7 @@ class _HomeState extends State<Home> {
 
   Widget body() {
     final discovery = model.discovery;
+    final choosing = model.sharing != null || model.sharingBatch.isNotEmpty;
     return ListView(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       children: [
@@ -872,6 +873,7 @@ class _HomeState extends State<Home> {
         if (model.pairing)
           Panel(child: Pairing(model))
         else ...[
+          if (choosing) devices(),
           SwitchListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 4),
             title: const Text('Background receiving'),
@@ -948,20 +950,23 @@ class _HomeState extends State<Home> {
                 child: const Text('Cancel remaining'),
               ),
             ),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth < 760)
-                return Column(children: [devices(), recent()]);
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: devices()),
-                  const SizedBox(width: 16),
-                  Expanded(child: recent()),
-                ],
-              );
-            },
-          ),
+          if (choosing)
+            recent()
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth < 760)
+                  return Column(children: [devices(), recent()]);
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: devices()),
+                    const SizedBox(width: 16),
+                    Expanded(child: recent()),
+                  ],
+                );
+              },
+            ),
           if (!Platform.isAndroid)
             Text(
               'Drop a file here to choose a device.',

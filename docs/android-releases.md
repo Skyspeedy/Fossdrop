@@ -33,7 +33,7 @@ tr -d '\n' < "$signing/password" | gh secret set ANDROID_RELEASE_PASSWORD
 
 ## Release procedure (requires owner approval)
 
-Use the `fossdrop-android-<version-code>.apk` from a successful private CI run’s
+Use the `fossdrop-android-<version-code>.apk` from a successful CI run’s
 `android-<run-number>` artifact. Its version code must exceed the last published
 APK. CI checks the certificate and tests replacing a signed build with the next
 one on AOSP, including whether a saved appearance setting survives. Once
