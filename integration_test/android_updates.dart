@@ -28,6 +28,38 @@ Future<File> _updateFile(String sha) async => File(
   }))!,
 );
 
+extension on WidgetTester {
+  Future<void> waitForUpdate(
+    bool Function() condition,
+    String stage, {
+    bool pumpFrames = true,
+  }) async {
+    final clock = Stopwatch()..start();
+    while (!condition()) {
+      if (clock.elapsed > const Duration(seconds: 45)) {
+        fail(
+          'Timeout at updater stage $stage; lifecycle: '
+          '${binding.lifecycleState}; '
+          '${widgetList<Text>(find.byType(Text)).map((w) => w.data).toList()}',
+        );
+      }
+      if (pumpFrames && binding.framesEnabled) {
+        await pump(const Duration(milliseconds: 100));
+      } else {
+        // A paused Android Activity does not render Flutter frames.
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    }
+  }
+
+  Future<void> tapUpdate(String label) async {
+    final target = find.text(label);
+    await ensureVisible(target);
+    await pumpAndSettle();
+    await tap(target.hitTestable());
+  }
+}
+
 Future<void> verifyAndroidInstaller(
   WidgetTester tester,
   Future<void> Function(String) android,
@@ -67,65 +99,35 @@ Future<void> verifyAndroidInstaller(
   );
   var downloads = 0;
 
-  Future<void> until(
-    bool Function() condition,
-    String stage, {
-    bool pump = true,
-  }) async {
-    final clock = Stopwatch()..start();
-    while (!condition()) {
-      if (clock.elapsed > const Duration(seconds: 45)) {
-        fail(
-          'Timeout at updater stage $stage; lifecycle: '
-          '${tester.binding.lifecycleState}; '
-          '${tester.widgetList<Text>(find.byType(Text)).map((w) => w.data).toList()}',
-        );
-      }
-      if (pump && tester.binding.framesEnabled) {
-        await tester.pump(const Duration(milliseconds: 100));
-      } else {
-        // A paused Android Activity does not render Flutter frames.
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      }
-    }
-  }
-
   bool ready(String label) {
     final buttons = find.widgetWithText(FilledButton, label).evaluate();
     return buttons.length == 1 &&
         (buttons.single.widget as FilledButton).onPressed != null;
   }
 
-  Future<void> tap(String label) async {
-    final target = find.text(label);
-    await tester.ensureVisible(target);
-    await tester.pumpAndSettle();
-    await tester.tap(target.hitTestable());
-  }
-
   // A timed pump queued while resumed can deadlock if Android takes focus
   // before the frame is drawn. The installer dialog can leave us inactive
   // rather than fully paused; the host checks the actual system UI in both cases.
-  Future<void> leaving({bool dialog = false}) => until(
+  Future<void> leaving({bool dialog = false}) => tester.waitForUpdate(
     () =>
         tester.binding.lifecycleState == AppLifecycleState.paused ||
         (dialog && tester.binding.lifecycleState == AppLifecycleState.inactive),
     'leaving for Android ${dialog ? 'installer' : 'Settings'}',
-    pump: false,
+    pumpFrames: false,
   );
   Future<void> returned(String button) async {
-    await until(
+    await tester.waitForUpdate(
       () => tester.binding.lifecycleState == AppLifecycleState.resumed,
       'resuming FossDrop',
-      pump: false,
+      pumpFrames: false,
     );
     // Don't match the stale button from the last frame before leaving the app.
     await tester.pump();
-    await until(() => ready(button), 'returning to $button');
+    await tester.waitForUpdate(() => ready(button), 'returning to $button');
   }
 
   Future<void> visitSettings(String stage, String button) async {
-    await tap('Download and install');
+    await tester.tapUpdate('Download and install');
     // Start the driver during the download, while FossDrop can still open the
     // control socket. It waits for the real Settings switch before responding.
     await Future.wait([android(stage), leaving()]);
@@ -149,10 +151,13 @@ Future<void> verifyAndroidInstaller(
   try {
     await tester.pumpWidget(const MaterialApp(home: UpdatePage()));
     await tester.pumpAndSettle();
-    await tap('Check for updates');
+    await tester.tapUpdate('Check for updates');
     // Flutter resets lifecycleState to null between tests. Checking metadata
     // stays in FossDrop, so only a real Settings/installer return emits resumed.
-    await until(() => ready('Download and install'), 'checking for updates');
+    await tester.waitForUpdate(
+      () => ready('Download and install'),
+      'checking for updates',
+    );
 
     // Declining unknown-source access removes the downloaded APK and resets UI.
     await visitSettings('updater-settings-denied', 'Download and install');
@@ -167,7 +172,7 @@ Future<void> verifyAndroidInstaller(
     expect((await sha256.bind(apk.openRead()).first).toString(), sha);
     expect(downloads, 2);
 
-    await tap('Open installer');
+    await tester.tapUpdate('Open installer');
     await Future.wait([
       android('updater-installer-open'),
       leaving(dialog: true),
@@ -201,7 +206,10 @@ Future<void> verifyAndroidInstaller(
   }
 }
 
-Future<void> verifyAndroidDeltas(Future<void> Function(String) android) async {
+Future<void> verifyAndroidDeltas(
+  WidgetTester tester,
+  Future<void> Function(String) android,
+) async {
   final installed = (await _channel.invokeMapMethod<String, Object>('info'))!;
   final source = File(installed['sourcePath'] as String);
   final cache = (await _updateFile(_installerSha)).parent;
@@ -212,7 +220,9 @@ Future<void> verifyAndroidDeltas(Future<void> Function(String) android) async {
   await android('updater-delta');
   final updates = AndroidUpdates();
   final requests = <String>[];
+  var checks = 0;
   var corrupt = false;
+  Completer<void>? pauseFallback;
 
   Stream<List<int>> patchBytes() async* {
     var first = true;
@@ -223,9 +233,18 @@ Future<void> verifyAndroidDeltas(Future<void> Function(String) android) async {
     }
   }
 
+  Stream<List<int>> pausedApk(Completer<void> gate) async* {
+    // Let the first block reach disk. Hold the rest until the user cancels.
+    const block = 64 * 1024;
+    yield* target.openRead(0, block);
+    await gate.future;
+    yield* target.openRead(block);
+  }
+
   final previous = HttpOverrides.current;
   HttpOverrides.global = _Network((uri) {
     if (uri == _latest) {
+      checks++;
       return _Response(metadata.openRead(), metadata.lengthSync());
     }
     final name = uri.pathSegments.last;
@@ -234,7 +253,11 @@ Future<void> verifyAndroidDeltas(Future<void> Function(String) android) async {
       return _Response(patchBytes(), patch.lengthSync());
     }
     if (name == 'fossdrop-android-$_version-x86_64.apk') {
-      return _Response(target.openRead(), target.lengthSync());
+      final gate = pauseFallback;
+      return _Response(
+        gate == null ? target.openRead() : pausedApk(gate),
+        target.lengthSync(),
+      );
     }
     throw StateError('Unexpected Android update asset: $uri');
   });
@@ -310,6 +333,82 @@ Future<void> verifyAndroidDeltas(Future<void> Function(String) android) async {
     );
     debugPrint(
       'Android delta: cancellation cleared staging without fallback; installed APK unchanged',
+    );
+
+    requests.clear();
+    corrupt = true;
+    final gate = Completer<void>();
+    pauseFallback = gate;
+    try {
+      await tester.pumpWidget(const MaterialApp(home: UpdatePage()));
+      await tester.pumpAndSettle();
+      expect(checks, 1, reason: 'Opening App updates must not contact GitHub');
+      await tester.tapUpdate('Check for updates');
+      await tester.waitForUpdate(
+        () => find.text('Download and install').evaluate().isNotEmpty,
+        'displaying installed-base patch sizes',
+      );
+      expect(checks, 2);
+      expect(requests, isEmpty, reason: 'Checking must not download an asset');
+      final details = tester
+          .widget<Text>(find.textContaining('Full universal APK:'))
+          .data!;
+      String size(int bytes) =>
+          '${(bytes / 1048576).toStringAsFixed(2)} MiB ($bytes bytes)';
+      expect(
+        details,
+        contains('Full universal APK: ${size(release.full.size)}'),
+      );
+      for (final entry in release.splits.entries) {
+        expect(
+          details,
+          contains('${entry.key} APK: ${size(entry.value.size)}'),
+        );
+      }
+      expect(details, contains('Patch: ${size(delta.size)}'));
+      expect(
+        details,
+        contains(
+          'Selected: patch; complete APK fallback: ${size(release.size)}',
+        ),
+      );
+      await tester.tapUpdate('Download and install');
+      await tester.waitForUpdate(
+        () => cache
+            .listSync(recursive: true)
+            .whereType<File>()
+            .any(
+              (file) =>
+                  file.path.endsWith('/update.part') && file.lengthSync() > 0,
+            ),
+        'writing the complete APK fallback',
+      );
+      await tester.ensureVisible(find.text('Cancel update'));
+      await tester.pump();
+      expect(
+        find.textContaining(
+          'Downloading the complete APK (${size(release.size)})',
+        ),
+        findsOneWidget,
+      );
+      await tester.tapUpdate('Cancel update');
+    } finally {
+      gate.complete();
+    }
+    await tester.waitForUpdate(
+      () => find
+          .text('Update cancelled. Downloaded files removed.')
+          .evaluate()
+          .isNotEmpty,
+      'cancelling the complete APK fallback',
+    );
+    expect(find.text('Cancel update'), findsNothing);
+    expect(find.text('Open installer'), findsNothing);
+    expect(requests, [delta.name, release.apk.name]);
+    expect(cache.listSync(), isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    debugPrint(
+      'Android update UI: manual check, universal/ABI/patch/fallback sizes and cancellation of a partial fallback passed',
     );
   } finally {
     HttpOverrides.global = previous;

@@ -794,7 +794,7 @@ void main() {
     testWidgets('Android installed-base delta, ABI fallback and cancellation', (
       tester,
     ) async {
-      await verifyAndroidDeltas(android);
+      await verifyAndroidDeltas(tester, android);
     });
   }
 }

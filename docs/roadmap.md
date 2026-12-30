@@ -215,6 +215,12 @@ synthetic camera frames do not count as real phones.
   staging on cancellation with no fallback. Four host-driver tests passed.
   AOSP selection, reconstruction and rejection of the mismatched signer pending;
   physical phones **UNVERIFIED**.
+- [x] Extend the AOSP update-screen scenario to check manual lookup, every
+  displayed download size, the selected patch and the complete-APK fallback.
+  The fixture pauses a corrupt patch's fallback after 64 KiB to exercise
+  **Cancel update**. Local Dart verified the paused stream, status, request
+  order and empty staging after cancellation with a stubbed platform channel.
+  Flutter UI verification pending; physical phones **UNVERIFIED**.
 - [ ] Verify the new updater cleanup, ABI selection and patch/fallback paths on
   physical phones using the [new updater checklist](android-releases.md#new-updater-verification-checklist).
   **UNVERIFIED**. The owner’s existing-updater confirmation does not cover them.
