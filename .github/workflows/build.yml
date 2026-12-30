@@ -184,6 +184,13 @@ jobs:
           }
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$FOSSDROP_ANDROID_KEYSTORE"
           unset KEYSTORE_BASE64
+          expected=a7c910c3a4ab7d8f007d37dc77f9b1dd780b0ec6e1e29a3a31c2d4e66949940e
+          keystore_digest=$(keytool -exportcert -storetype PKCS12 -keystore "$FOSSDROP_ANDROID_KEYSTORE" \
+            -storepass:env FOSSDROP_ANDROID_KEY_PASSWORD -alias fossdrop | sha256sum)
+          if [[ ${keystore_digest%% *} != "$expected" ]]; then
+            echo '::error::The configured Android keystore does not match the pinned certificate.'
+            exit 1
+          fi
           code=$((1000 + 2 * GITHUB_RUN_NUMBER))
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           apk=build/app/outputs/flutter-apk/app-release.apk
@@ -192,8 +199,14 @@ jobs:
             # Regenerate the release plugin registrant after the debug build
             # so it omits debug-only plugins (flutter/flutter#169336).
             flutter build apk --release --build-number "$version"
-            cert=$("$tools" verify --print-certs "$apk")
-            grep -Fx 'Signer #1 certificate SHA-256 digest: a7c910c3a4ab7d8f007d37dc77f9b1dd780b0ec6e1e29a3a31c2d4e66949940e' <<< "$cert"
+            cert=$("$tools" verify --verbose --print-certs "$apk")
+            # Build Tools 37 adds a scheme prefix and colon (e.g. "V3.0 Signer:").
+            digest=$(sed -nE 's/^(V[123](\.[0-9]+)? )?Signer( #[0-9]+)?:? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\4/p' <<< "$cert")
+            if ! grep -Fxq 'Number of signers: 1' <<< "$cert" || [[ ${digest,,} != "$expected" ]]; then
+              echo "::error::Unexpected Android signing certificate for version $version: ${digest:-missing}"
+              exit 1
+            fi
+            echo "Verified Android version $version signing certificate: $digest"
             cp "$apk" "$RUNNER_TEMP/fossdrop-android-$version.apk"
           done
           for abi in arm64-v8a armeabi-v7a x86_64; do

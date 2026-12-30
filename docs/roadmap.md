@@ -139,7 +139,8 @@ synthetic camera frames do not count as real phones.
   opt-out. Local native integration passed default acceptance, opt-out, invalid
   text rejection and continued prompts for ordinary `.txt` files. All eight
   native tests passed with `FOSSDROP_SLOW=1`, including the two-minute expiry.
-  Flutter integration checks preference persistence; CI execution is pending.
+   [Linux and Windows integration][text-ci] verified default acceptance and
+   preference persistence. Android AOSP integration is pending.
   Physical-phone behaviour is **UNVERIFIED**.
 - [x] Create the persistent Android signing key and configure both GitHub Actions
   secrets. See [backup and restore](android-releases.md). Gitleaks found no
@@ -157,7 +158,10 @@ synthetic camera frames do not count as real phones.
   selection is active. The [next run][chooser-ci] passed the widget suite on
   all platforms and built the Android debug APK. It exposed an outdated
   integration-test expectation for text approval and Android release build
-  tooling issues. Full platform verification pending.
+  tooling issues. [After those fixes][text-ci], Linux, Windows and native CI
+  passed. Android built a release APK but stopped at signer validation. The
+  certificate check now handles Build Tools 37's signer output and still
+  requires exactly one signer with the pinned SHA-256 fingerprint.
   Public release and physical-phone checks are **UNVERIFIED**. Publishing
   requires owner approval.
 - [ ] Run the M2 physical-phone checklist. **UNVERIFIED**.
@@ -256,3 +260,4 @@ repository yet; locate it before choosing the format or migration strategy.
 [m2finalapk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52411366433/artifacts/18099662181
 [updates-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52486153830/attempts/2
 [chooser-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52546188824
+[text-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52634544621
