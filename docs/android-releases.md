@@ -129,17 +129,37 @@ the update page cancels the pending update unless Android still owns that URI.
 
 Physical-phone checks for these additions are **UNVERIFIED**.
 
-Additional AOSP installer-return coverage is being verified in CI.
-`integration_test/android_updates.dart` drives the real update page and native
-APK checks with a newer, same-runner-debug-key APK and fixture HTTP responses.
-The host driver uses Android Settings to decline, then grant unknown-source
-permission; it observes the real installer's **Update** button but only taps
-**Cancel**. Assertions cover APK retention for **Open installer**, no second
-download during that handoff, refusal to clean an active installer URI, cache
-removal on cancel, and an unchanged installed version. The fixture is never
-published, production signing/download/install code is unchanged, and no root
-or additional app permissions are used. This coverage is **pending** until its
-CI/emulator run passes; it is not physical-phone evidence.
+## AOSP installer-return verification
+
+All four jobs passed in [CI run 64][installer-ci] for `18327ca` on 30 December
+2026. The [Android job][installer-job] ran `integration_test/android_updates.dart`
+on AOSP API 35, separately from the four mocked host-driver tests. The update
+page, native APK identity checks, Android Settings and package installer were
+real. Local HTTP responses supplied the metadata and a 43,239,809-byte x86_64
+profile APK signed with the same disposable debug key as the test app.
+
+1. Leaving **Allow from this source** off cleared the first download and
+   restored **Download and install**.
+2. Enabling it on the second visit retained the APK with the expected size and
+   SHA-256. **Open installer** reused that file. The emulator log recorded exactly
+   two fixture downloads across both visits.
+3. While the installer showed **Update** and **Cancel**, native cleanup returned
+   `false` and the file backing the installer URI remained available. The driver
+   tapped only **Cancel**. FossDrop resumed and showed the removal message.
+   The test verified an empty `cache/updates` and an unchanged installed version.
+
+Separate AOSP checks verified APK and partial-file cleanup on package replacement
+before reopening and on cold launch. CI verified the pinned release certificate,
+and the signed universal 1127 → x86_64 1128 → universal 1128 in-place installs
+preserved Dark mode and `firstInstallTime`.
+
+[Download signed build 1128 (`android-64`)][installer-apk] (GitHub sign-in
+required; expires 13 January 2027 at 15:53 UTC). For a phone check, extract the
+matching standalone APK or `fossdrop-android-1128.apk` if unsure. Install it over
+an older persistent-key build and verify saved settings and files. The public
+release is still build 1112. Use the [updater checklist](#new-updater-verification-checklist)
+when a newer approved stable release is available. Physical phones remain
+**UNVERIFIED**.
 
 ## Verified updater build 1118 — CI only
 
@@ -196,15 +216,9 @@ Verification evidence:
   all four APK package/version/ABI contents, and verified each APK signature
   against the unchanged certificate using Google's Android `apksig` verifier.
 
-For a phone test, extract the artifact and install the matching standalone APK,
-or the universal APK if unsure. A persistent-key installation can be upgraded
-in place; a disposable-key debug build still requires the migration warning in
-the README. Verify existing settings/files survived, then use the
-[new updater checklist](#new-updater-verification-checklist) for cancellation,
-cleanup and a later approved update. There is no newer public release to apply
-from build 1118 yet. Actual Android installer cancellation, the unknown-source
-permission round trip for this build, and physical-phone results are
-**UNVERIFIED**; the passing emulator checks do not replace them.
+Run 59 predates the [AOSP Settings and installer cancellation test](#aosp-installer-return-verification).
+Its sizes and hashes above apply only to build 1118. For migration from a
+disposable-key debug build, see the [install notes](../README.md#051-test-builds).
 
 ## Published v0.5.1 — Android build 1112
 
@@ -239,3 +253,6 @@ remain outstanding.
 [update-baseline]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52653289123/artifacts/18200163488
 [updater-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52746506206
 [updater-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52746506206/artifacts/18240606934
+[installer-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52782819329
+[installer-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52782819329/job/163375831504
+[installer-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52782819329/artifacts/18255011838

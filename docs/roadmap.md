@@ -190,38 +190,24 @@ synthetic camera frames do not count as real phones.
   universal 1118 installation with saved Dark mode and first-install time intact.
   The production Dart decoder reconstructed all eight patch outputs against the
   four signed full/ABI APKs from the public 1112 and CI 1117 baselines.
-  Corrupt/missing/wrong-output patch
-  fallback and cancellation passed the Dart tests. [Download the signed APK
-  artifact][updater-apk] (expires 13 January 2027); measured APK/patch sizes and
-  checksums are in [the build record](android-releases.md#verified-updater-build-1118--ci-only).
-  No new release is published. Android's actual installer cancellation and
-  unknown-source-settings round trip for these changes, along with all new
-  physical-phone paths, remain **UNVERIFIED**.
-- [ ] Exercise actual installer cancellation and unknown-source Settings on
-  AOSP. Added a test-only newer debug-key APK fixture and integration coverage for
-  denying/granting permission, retaining the verified APK for **Open installer**,
-  protecting its URI while the installer is open, and removing it after cancel.
-  HTTP responses are local fixtures; the update page, native identity checks,
-  Settings and package installer are real. Production download/install/signing
-  code is unchanged. Three host-driver fixture tests, Python compilation,
-  workflow YAML/bash parsing and Dart formatting pass locally. [Run 61][installer-first]
-  passed the other three jobs but Flutter exited after staging the fixture,
-  before the first Settings check. The first test-only fix isolates the updater
-  from the sharing session, uses a smaller x86_64 profile APK with the same
-  runner debug key, matches Settings' per-package permission scope, avoids
-  waiting on paused Flutter frames and captures Android exit diagnostics.
-  [Run 62][installer-isolated] passed sharing and verified the 43,239,809-byte
-  fixture, then timed out waiting for `resumed` at the initial in-app check.
-  Flutter resets lifecycle state between tests. The second fix waits for the
-  enabled download button there and requires `resumed` after each system UI visit.
-  [Run 63][installer-download] reached the first fixture download but Flutter
-  disconnected before the Settings driver handshake. Android reported a
-  background force-stop, with no crash trace. The sharing scenario left Battery
-  Saver on after its foreground service stopped. The third test-only fix resets
-  and verifies power state after the receipt checks, starts the UI driver while
-  FossDrop is still foregrounded and logs activity transitions on failure.
-  All four driver tests passed locally, including power-state isolation.
-  Emulator verification is pending; physical phones remain **UNVERIFIED**.
+  Corrupt/missing/wrong-output patch fallback and cancellation passed the Dart
+  tests. [Download signed build 1118][updater-apk] (expires 13 January 2027);
+  measured APK/patch sizes and checksums are in
+  [the build record](android-releases.md#verified-updater-build-1118--ci-only).
+- [x] Verify **Allow from this source** and installer cancellation on AOSP API 35.
+  All four jobs passed in [run 64, `18327ca`][installer-ci]. Denial cleared the
+  first download. Granting access retained the second verified APK for **Open
+  installer**, with no third download. Cleanup refused to remove the file while
+  Android held its URI. **Cancel** emptied `cache/updates` and left the installed
+  version intact. The test used local HTTP fixtures and the real Android system
+  UI. [See the emulator evidence](android-releases.md#aosp-installer-return-verification)
+  and [signed build 1128 artifact][installer-apk] (expires 13 January 2027).
+  Physical-phone checks remain **UNVERIFIED**.
+  Earlier runs stopped before the first Settings check: [61][installer-first]
+  after staging, [62][installer-isolated] waiting for `resumed` during an in-app
+  check, and [63][installer-download] after starting the download. The passing
+  test isolates the updater, resets Battery Saver after the background receipt
+  assertions and starts the UI driver before FossDrop loses focus.
 - [ ] Verify the new updater cleanup, ABI selection and patch/fallback paths on
   physical phones using the [new updater checklist](android-releases.md#new-updater-verification-checklist).
   **UNVERIFIED**. The owner’s existing-updater confirmation does not cover them.
@@ -337,3 +323,5 @@ repository yet; locate it before choosing the format or migration strategy.
 [installer-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52760788080
 [installer-isolated]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52771377153
 [installer-download]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52776032128
+[installer-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52782819329
+[installer-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52782819329/artifacts/18255011838
