@@ -48,4 +48,36 @@ available, open **App updates → Check for updates → Download and install**.
 Allow installs from FossDrop if prompted, return and select **Open installer**,
 then confirm in Android. Reopen the app and verify an existing preference,
 paired contact or received file is still present. Physical-phone and live
-release checks are **UNVERIFIED**.
+installer checks are **UNVERIFIED**.
+
+## Published v0.5.1 — Android build 1112
+
+Published on 30 December 2026 with owner approval. The [public release][release]
+contains the unchanged APK from [successful CI run 52662576162][release-ci],
+commit `5e655f779bc4ebc352a30a22e96440d0ecc9584f`.
+
+- [Download `fossdrop-android-1112.apk`][release-apk] without signing in.
+- Package/version: `org.fossdrop.fossdrop`, `0.5.1`, version code `1112`.
+- Size: `78,624,259` bytes.
+- APK SHA-256: `6ca8153039fd0c576fa18edba51acdc72b4d76e3c29c4373e4e0458b14a38838`.
+- `apksigner` verified the pinned certificate above; all three native ABIs
+  are present. The release tag points to the same commit as the CI artifact.
+
+The production Dart updater was exercised against the public endpoint on
+Termux, without GitHub authentication. Only Android platform-channel calls
+for the installed version and destination path were stubbed; the repository's
+release lookup, HTTPS redirects and streaming download validation were unchanged.
+Build 1110 was offered 1112; builds 1112 and 1113 were not offered an update.
+The downloaded APK matched the CI APK byte-for-byte and passed size and SHA-256
+validation. GitHub's release asset digest matched too.
+
+Android installer handoff, confirmation and update via the real app UI remain
+**UNVERIFIED**. For that test, install signed build 1110 from the [earlier CI
+artifact][update-baseline] first, then follow the steps above. The baseline
+artifact expires on 13 January 2027; do not use a disposable-key debug APK.
+Physical-phone testing remains outstanding.
+
+[release]: https://github.com/Skyspeedy/Fossdrop/releases/tag/v0.5.1
+[release-apk]: https://github.com/Skyspeedy/Fossdrop/releases/download/v0.5.1/fossdrop-android-1112.apk
+[release-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52662576162
+[update-baseline]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52653289123/artifacts/18200163488

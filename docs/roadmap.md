@@ -159,10 +159,17 @@ synthetic camera frames do not count as real phones.
   unchanged first install time. [Download the signed Android artifact][m2signedapk]
   and extract `fossdrop-android-1110.apk` (expires 13 January 2027). APK SHA-256:
   `8c168c0badc0e6fb45a80478f336553e27cfe9b95b653679dce6a66527697716`.
-- [ ] Verify **App updates → Check for updates → Download and install** against
-  a public stable release, including Android confirmation. Dart tests passed
-  release selection and streamed size/digest validation. The live flow and
-  physical-phone behaviour are **UNVERIFIED**. Publishing requires owner approval.
+- [x] Publish owner-approved [v0.5.1 / Android build 1112][release] from
+  `5e655f7` on 30 December 2026. All four jobs in [CI][release-ci] passed,
+  including the signed 1111 → 1112 upgrade. The published APK matches the
+  verified CI artifact; see [checksums and evidence](android-releases.md#published-v051--android-build-1112).
+- [x] Verify the live anonymous release lookup and HTTPS download using the
+  production Dart updater with only Android platform calls stubbed. Build 1110
+  was offered 1112; equal/newer builds were not. Streaming size/SHA-256 validation
+  passed and the download matched the CI APK byte-for-byte.
+- [ ] Verify **App updates → Download and install** in the real app, including
+  Android's installer handoff, confirmation and retained app data. Network checks
+  above do not verify the Android UI or physical-phone behaviour: **UNVERIFIED**.
 - [ ] Run the M2 physical-phone checklist. **UNVERIFIED**.
 
 ### M2 physical-phone checklist
@@ -191,8 +198,9 @@ synthetic camera frames do not count as real phones.
    allows it and verify an incoming-file alert still arrives. Re-enable the
    ongoing category. Open **Unrestricted battery** and check that both declining
    and granting the exemption leave the receiver usable.
-7. Once a stable release is approved and available, follow the [update test
-   steps](android-releases.md#release-procedure-requires-owner-approval) on a phone.
+7. Install signed build 1110, then use the app to update to public build 1112.
+   Follow the [update test steps](android-releases.md#published-v051--android-build-1112)
+   on a phone and verify saved app data. Do not start with a newer build.
 
 ## M3: Shared transfer format
 
@@ -267,3 +275,5 @@ repository yet; locate it before choosing the format or migration strategy.
 [signer-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52645355255
 [m2signed]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52653289123
 [m2signedapk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52653289123/artifacts/18200163488
+[release]: https://github.com/Skyspeedy/Fossdrop/releases/tag/v0.5.1
+[release-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52662576162

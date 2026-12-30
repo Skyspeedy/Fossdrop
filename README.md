@@ -23,6 +23,12 @@ and Linux desktop behavior (including image import, tray and notifications),
 and cross-platform transfers also need physical testing. Background receiving
 is experimental and off by default.
 
+**Public Android download:** [FossDrop v0.5.1, build 1112 APK](https://github.com/Skyspeedy/Fossdrop/releases/download/v0.5.1/fossdrop-android-1112.apk)
+([release notes](https://github.com/Skyspeedy/Fossdrop/releases/tag/v0.5.1)). No GitHub
+sign-in is needed. Read the signing-key migration warning in step 3 below.
+
+For Windows, Linux or newer development builds, use CI artifacts:
+
 1. Sign in to GitHub and open [Build apps](https://github.com/Skyspeedy/Fossdrop/actions/workflows/build.yml).
 2. Open the latest successful run. Under **Artifacts**, download `android-<number>`,
    `windows-<number>` or `linux-<number>` and extract the ZIP.
