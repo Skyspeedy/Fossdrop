@@ -210,6 +210,10 @@ synthetic camera frames do not count as real phones.
   from the sharing session, uses a smaller x86_64 profile APK with the same
   runner debug key, matches Settings' per-package permission scope, avoids
   waiting on paused Flutter frames and captures Android exit diagnostics.
+  [Run 62][installer-isolated] passed sharing and verified the 43,239,809-byte
+  fixture, then timed out waiting for `resumed` at the initial in-app check.
+  Flutter resets lifecycle state between tests. The second fix waits for the
+  enabled download button there and requires `resumed` after each system UI visit.
   Emulator verification is pending; physical phones remain **UNVERIFIED**.
 - [ ] Verify the new updater cleanup, ABI selection and patch/fallback paths on
   physical phones using the [new updater checklist](android-releases.md#new-updater-verification-checklist).
@@ -324,3 +328,4 @@ repository yet; locate it before choosing the format or migration strategy.
 [updater-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52746506206
 [updater-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52746506206/artifacts/18240606934
 [installer-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52760788080
+[installer-isolated]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52771377153

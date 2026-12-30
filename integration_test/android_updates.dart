@@ -67,7 +67,7 @@ Future<void> verifyAndroidInstaller(
           '${tester.widgetList<Text>(find.byType(Text)).map((w) => w.data).toList()}',
         );
       }
-      if (pump && tester.binding.lifecycleState == AppLifecycleState.resumed) {
+      if (pump && tester.binding.framesEnabled) {
         await tester.pump(const Duration(milliseconds: 100));
       } else {
         // A paused Android Activity does not render Flutter frames.
@@ -132,7 +132,9 @@ Future<void> verifyAndroidInstaller(
     await tester.pumpWidget(const MaterialApp(home: UpdatePage()));
     await tester.pumpAndSettle();
     await tap('Check for updates');
-    await returned('Download and install');
+    // Flutter resets lifecycleState to null between tests. Checking metadata
+    // stays in FossDrop, so only a real Settings/installer return emits resumed.
+    await until(() => ready('Download and install'), 'checking for updates');
 
     // Declining unknown-source access removes the downloaded APK and resets UI.
     await tap('Download and install');
