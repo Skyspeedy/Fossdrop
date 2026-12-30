@@ -188,6 +188,11 @@ jobs:
       - name: Allow the runner to use KVM
         if: matrix.target == 'android'
         run: sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+      - name: Build the Linux test peer for signed Android upgrade checks
+        if: matrix.target == 'android'
+        run: |
+          cmake -S native -B build/native -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/native --target fossdrop_core --parallel 4
       - name: Build and validate two APKs with the persistent update key
         if: matrix.target == 'android'
         env:

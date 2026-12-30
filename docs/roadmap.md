@@ -102,18 +102,20 @@ synthetic camera frames do not count as real phones.
   Physical-phone behaviour is **UNVERIFIED**.
 - [x] [M1 AOSP CI][m1] verified favourites and recents after reopening the
   built-in picker. Physical-phone behaviour is **UNVERIFIED**.
-- [x] Add Android integration coverage for document details, temporary preview
-  cleanup and selecting files across two case-insensitive searches. The test
-  chooses a paired device, accepts both offers and compares the received bytes.
-  The local native loopback check passed for both ordinary text files (10 and
-  1 bytes). AOSP UI verification pending; physical phones **UNVERIFIED**.
+- [x] [Run 68, `5fb0abf`][picker-batch] passed all four jobs. AOSP verified
+  granted-folder details and temporary preview removal, selected two files
+  across mixed-case searches, waited for a device choice and compared both
+  received files byte-for-byte after separate approvals. Updater and signed
+  upgrade tests passed. [Signed build 1136][picker-batch-apk] expires 13 January
+  2027. Physical phones **UNVERIFIED**.
 - [x] Offer **Internal storage** on Android 11+ with optional all-files access,
   alongside individual folder grants. AOSP integration exercises direct listing,
-  preview and selection after removing a grant. Add an AOSP Settings check
-  for denial with **Add location** still available, grant, restart and directory
-  listing. Six host-driver tests passed locally, including matching only the
-  intended app and permission and resetting access after failure. AOSP Settings
-  result pending; physical phones **UNVERIFIED**.
+  preview and selection after removing a grant. [Run 69, `d22b601`][storage-ci]
+  passed all four jobs, including six host-driver tests. AOSP verified that
+  declining all-files access left **Add location** available and that granting
+  access in Android Settings allowed directory listing after a process restart.
+  [Signed build 1138][storage-apk] expires 13 January 2027. Physical phones
+  **UNVERIFIED**.
 - [x] File menu: rename, copy, move and confirmed delete in writable Android
   locations. `integration_test/sharing_test.dart` checks duplicate refusal,
   original bytes, destination contents, cancellation and confirmation.
@@ -167,6 +169,12 @@ synthetic camera frames do not count as real phones.
   unchanged first install time. [Download the signed Android artifact][m2signedapk]
   and extract `fossdrop-android-1110.apk` (expires 13 January 2027). APK SHA-256:
   `8c168c0badc0e6fb45a80478f336553e27cfe9b95b653679dce6a66527697716`.
+- [x] Extend the signed AOSP upgrade test with a Linux peer. Pair once, receive
+  an ordinary text file, then check its contents in **Recently received** and
+  send again to the same Android identity after each APK replacement. Local
+  native loopback passed one pairing and three verified transfers with Android
+  UI, forwarding and preference restoration simulated. Signed AOSP result
+  pending; physical phones **UNVERIFIED**.
 - [x] Publish owner-approved [v0.5.1 / Android build 1112][release] from
   `5e655f7` on 30 December 2026. All four jobs in [CI][release-ci] passed,
   including the signed 1111 → 1112 upgrade. The published APK matches the
@@ -349,3 +357,7 @@ repository yet; locate it before choosing the format or migration strategy.
 [delta-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52796887415/artifacts/18261647349
 [update-ui-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52798186320
 [update-ui-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52798186320/artifacts/18262325613
+[picker-batch]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52799722378
+[picker-batch-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52799722378/artifacts/18262581913
+[storage-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52801957422
+[storage-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52801957422/artifacts/18263153700
