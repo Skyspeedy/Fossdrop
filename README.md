@@ -233,7 +233,7 @@ Background receiving defaults to off and is separate from the per-device
 
 Use Flutter 3.50.4, Python 3.10+ and `flutter doctor`. From the repository root:
 
-**Android** (Linux x86-64 host, Android SDK 36, JDK 17, NDK 28.2.13676358,
+**Android** (Linux x86-64 host, Android SDK 36, JDK 21, NDK 28.2.13676358,
 CMake 3.31.6, Perl, curl and make; set `ANDROID_HOME` first):
 
 ```sh

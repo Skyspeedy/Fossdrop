@@ -134,41 +134,35 @@ synthetic camera frames do not count as real phones.
   accessible locations, and inline image thumbnails. [AOSP CI][signer-ci]
   opened the system photo picker, checked recent picks after removing a grant,
   and verified an inline thumbnail. Physical-phone behaviour is **UNVERIFIED**.
-- [ ] Add optional ongoing-notification and battery controls for Android
-  background receiving. Physical-phone behaviour is **UNVERIFIED**.
+- [x] Add **Ongoing notification** and **Unrestricted battery** controls for
+  Android background receiving. [AOSP CI][m2signed] verified the default
+  ongoing notification, incoming-file alerts and receipt with battery saver on.
+  Changing the notification category and granting the battery exemption are
+  **UNVERIFIED** on physical phones.
 - [x] Accept shared text from paired devices by default, with a persistent
   opt-out. Local native integration passed default acceptance, opt-out, invalid
   text rejection and continued prompts for ordinary `.txt` files. All eight
   native tests passed with `FOSSDROP_SLOW=1`, including the two-minute expiry.
-  [Linux and Windows integration][text-ci] and [Android AOSP][signer-ci]
-  verified default acceptance and preference persistence.
+  [Linux, Windows and Android integration][m2signed] verified default
+  acceptance and preference persistence.
   Physical-phone behaviour is **UNVERIFIED**.
 - [x] Create the persistent Android signing key and configure both GitHub Actions
-  secrets. See [backup and restore](android-releases.md). Gitleaks found no
-  secrets across 46 commits and the local dangling blob at the time of the audit;
-  additional history review found only the GitHub account name and GitHub noreply
-  address in Git author/committer metadata. No session exports were tracked.
-- [ ] Verify the manual GitHub release check, verified APK download and Android
-  confirmation. Standalone Dart tests passed release selection and streamed
-  size/digest validation. CI is configured to build two consecutive signed APK
-  versions, install one over the other on AOSP, and check that Dark mode set
-  in the older build still shows as selected in the new build.
-  [CI resumed][updates-ci]: native integration, Flutter analysis and the two
-  updater tests passed. A small-screen sharing test found the destination's
-  Send button below the viewport; the chooser now precedes settings when a
-  selection is active. The [next run][chooser-ci] passed the widget suite on
-  all platforms and built the Android debug APK. It exposed an outdated
-  integration-test expectation for text approval and Android release build
-  tooling issues. [After those fixes][text-ci], Linux, Windows and native CI
-  passed. Android built a release APK but stopped at signer validation. The
-  certificate check now handles Build Tools 37's signer output and still
-  requires exactly one signer with the pinned SHA-256 fingerprint. [CI][signer-ci]
-  validated both release APKs. AOSP completed background receipt, but the test
-  could not find the received file below the viewport and stopped before the
-  signed upgrade. The test now scrolls to the inbox and keeps the debug APK
-  installed until the upgrade script explicitly removes it.
-  Public release and physical-phone checks are **UNVERIFIED**. Publishing
-  requires owner approval.
+  secrets. See [backup and restore](android-releases.md).
+- [x] Complete the pre-publication privacy audit (snapshot `af275f6`). No
+  confirmed exposed credentials in 60 tracked files, 51 commits, 284 Git
+  blobs, 358 available Actions logs, or 114 available artifacts. The GitHub
+  account name, noreply address and commit timezone appeared in Git metadata.
+  No session exports were tracked; they were subsequently removed locally.
+- [x] Verify that a signed in-place upgrade preserves app data. All four CI
+  jobs passed on [`2c69728`][m2signed]. The AOSP emulator installed 1109,
+  selected Dark mode, installed 1110 over it, and verified the saved mode and
+  unchanged first install time. [Download the signed Android artifact][m2signedapk]
+  and extract `fossdrop-android-1110.apk` (expires 13 January 2027). APK SHA-256:
+  `8c168c0badc0e6fb45a80478f336553e27cfe9b95b653679dce6a66527697716`.
+- [ ] Verify **App updates → Check for updates → Download and install** against
+  a public stable release, including Android confirmation. Dart tests passed
+  release selection and streamed size/digest validation. The live flow and
+  physical-phone behaviour are **UNVERIFIED**. Publishing requires owner approval.
 - [ ] Run the M2 physical-phone checklist. **UNVERIFIED**.
 
 ### M2 physical-phone checklist
@@ -270,7 +264,6 @@ repository yet; locate it before choosing the format or migration strategy.
 [m2apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52349062151/artifacts/18072612731
 [m2final]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52411366433
 [m2finalapk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52411366433/artifacts/18099662181
-[updates-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52486153830/attempts/2
-[chooser-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52546188824
-[text-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52634544621
 [signer-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52645355255
+[m2signed]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52653289123
+[m2signedapk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52653289123/artifacts/18200163488
