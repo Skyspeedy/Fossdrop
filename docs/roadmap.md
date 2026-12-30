@@ -198,14 +198,19 @@ synthetic camera frames do not count as real phones.
   unknown-source-settings round trip for these changes, along with all new
   physical-phone paths, remain **UNVERIFIED**.
 - [ ] Exercise actual installer cancellation and unknown-source Settings on
-  AOSP. Added a test-only newer debug APK fixture and integration coverage for
+  AOSP. Added a test-only newer debug-key APK fixture and integration coverage for
   denying/granting permission, retaining the verified APK for **Open installer**,
   protecting its URI while the installer is open, and removing it after cancel.
   HTTP responses are local fixtures; the update page, native identity checks,
   Settings and package installer are real. Production download/install/signing
   code is unchanged. Three host-driver fixture tests, Python compilation,
-  workflow YAML/bash parsing and Dart formatting pass locally. Emulator
-  execution is pending; physical phones remain **UNVERIFIED**.
+  workflow YAML/bash parsing and Dart formatting pass locally. [Run 61][installer-first]
+  passed the other three jobs but Flutter exited after staging the fixture,
+  before the first Settings check. The first test-only fix isolates the updater
+  from the sharing session, uses a smaller x86_64 profile APK with the same
+  runner debug key, matches Settings' per-package permission scope, avoids
+  waiting on paused Flutter frames and captures Android exit diagnostics.
+  Emulator verification is pending; physical phones remain **UNVERIFIED**.
 - [ ] Verify the new updater cleanup, ABI selection and patch/fallback paths on
   physical phones using the [new updater checklist](android-releases.md#new-updater-verification-checklist).
   **UNVERIFIED**. The owner’s existing-updater confirmation does not cover them.
@@ -318,3 +323,4 @@ repository yet; locate it before choosing the format or migration strategy.
 [release-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52662576162
 [updater-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52746506206
 [updater-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52746506206/artifacts/18240606934
+[installer-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52760788080

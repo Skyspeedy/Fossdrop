@@ -210,6 +210,20 @@ def tap_node(node):
     adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
 
 
+def updater_failure_info(pid):
+    # A lost VM connection can leave Flutter with only "did not complete".
+    # Capture the app's exit reason before the test runner's own force-stop.
+    try:
+        exits = adb('shell', 'dumpsys', 'activity', 'exit-info', PACKAGE)
+        print('FossDrop exit history:', *exits.splitlines()[:16], sep='\n', flush=True)
+        if pid.isdecimal():
+            crash = adb('logcat', '-b', 'crash', '-d', '--pid=' + pid, '-t', '64')
+            if crash:
+                print(crash, flush=True)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        print(f'Could not read updater diagnostics: {error}', flush=True)
+
+
 def exercise(server, log):
     # Regenerate the debug plugin registrant after the signed release builds.
     # The upgrade check explicitly replaces the disposable-key installation.
@@ -223,6 +237,7 @@ def exercise(server, log):
                            f'--dart-define=FOSSDROP_INSTALLER_SIZE={fixture.stat().st_size}',
                            f'--dart-define=FOSSDROP_INSTALLER_SHA={sha}',
                            'integration_test/sharing_test.dart'], stdout=log, stderr=subprocess.STDOUT) as test:
+        updater_pid = None
         try:
             for stage in ('share', 'photo', 'pick', 'folder', 'home', 'offer', 'received', 'disabled',
                           'updater-fixture', 'updater-settings-denied', 'updater-settings-granted',
@@ -249,11 +264,17 @@ def exercise(server, log):
                     with connection.makefile('r') as stream:
                         if stream.readline(64).strip() != stage:
                             raise AssertionError('Expected stage ' + stage)
+                    if stage == 'updater-fixture':
+                        updater_pid = adb('shell', 'pidof', PACKAGE)
                     check(stage)
                     connection.sendall(b'ok')
             if test.wait(timeout=90) != 0:
                 raise RuntimeError('Flutter integration test failed')
             return True
+        except Exception:
+            if updater_pid is not None:
+                updater_failure_info(updater_pid)
+            raise
         finally:
             if test.poll() is None:
                 test.terminate()
@@ -275,7 +296,9 @@ def run():
             # Changing this app op can restart the app. Set it before launching
             # Flutter, while the installed test package is still stopped.
             adb('shell', 'appops', 'set', '--uid', PACKAGE, 'MANAGE_EXTERNAL_STORAGE', 'allow')
-            adb('shell', 'appops', 'set', '--uid', PACKAGE, 'REQUEST_INSTALL_PACKAGES', 'deny')
+            # Settings changes this app op per package. A UID-level denial would
+            # take precedence even after the user enables the Settings switch.
+            adb('shell', 'appops', 'set', PACKAGE, 'REQUEST_INSTALL_PACKAGES', 'deny')
             adb('shell', 'mkdir', '-p', DOCUMENTS + '/Target')
             adb('shell', f"printf 'FossDrop picker fixture\\n' > {DOCUMENTS}/{FILENAME}")
             # A small valid PNG; the test exercises the native decoder and Flutter row.
@@ -304,7 +327,7 @@ def run():
             for args in [('reverse', '--remove', PORT),
                          ('shell', 'rm', '-f', '/sdcard/fossdrop-updater-ui.xml'),
                          ('shell', 'run-as', PACKAGE, 'rm', '-f', 'cache/installer-fixture.apk'),
-                         ('shell', 'appops', 'set', '--uid', PACKAGE, 'REQUEST_INSTALL_PACKAGES', 'default'),
+                         ('shell', 'appops', 'set', PACKAGE, 'REQUEST_INSTALL_PACKAGES', 'default'),
                          ('shell', 'appops', 'set', '--uid', PACKAGE, 'MANAGE_EXTERNAL_STORAGE', 'default'),
                          ('shell', 'cmd', 'power', 'set-mode', '0'),
                          ('shell', 'cmd', 'battery', 'reset'),

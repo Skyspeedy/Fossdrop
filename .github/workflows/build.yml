@@ -127,13 +127,23 @@ jobs:
             unzip -Z1 "${{ matrix.output }}" | grep -Fx "lib/$abi/libfossdrop_core.so"
           done
           cp "${{ matrix.output }}" "$RUNNER_TEMP/fossdrop-normal-debug.apk"
-      - name: Build a newer debug APK fixture for Android installer-return tests
+      - name: Build a newer debug-key APK fixture for Android installer-return tests
         if: matrix.target == 'android'
         run: |
-          # Test-only fixture, same runner debug key; never distributed as release.
-          flutter build apk --debug --no-pub --build-number "$((1000 + 2 * GITHUB_RUN_NUMBER))"
-          cp build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/fossdrop-installer-fixture.apk"
-          cp "$RUNNER_TEMP/fossdrop-normal-debug.apk" build/app/outputs/flutter-apk/app-debug.apk
+          set -euo pipefail
+          # Flutter profile inherits debug signing. Use just the emulator ABI and
+          # compiled app code instead of repeatedly hashing a universal debug APK.
+          flutter build apk --profile --target-platform android-x64 --split-per-abi \
+            --build-number "$((1000 + 2 * GITHUB_RUN_NUMBER))"
+          fixture="$RUNNER_TEMP/fossdrop-installer-fixture.apk"
+          cp build/app/outputs/flutter-apk/app-x86_64-profile.apk "$fixture"
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          signer() { "$tools" verify --print-certs "$1" | awk '/certificate SHA-256 digest:/ {print $NF}'; }
+          debug_cert=$(signer "$RUNNER_TEMP/fossdrop-normal-debug.apk")
+          fixture_cert=$(signer "$fixture")
+          [[ $debug_cert =~ ^[0-9a-fA-F]{64}$ ]]
+          test "$debug_cert" = "$fixture_cert"
+          echo "Verified same-runner debug key for $(stat -c %s "$fixture")-byte installer fixture"
       - name: Build Windows application
         if: matrix.target == 'windows'
         run: |

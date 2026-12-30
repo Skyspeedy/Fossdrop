@@ -24,6 +24,22 @@ import 'android_updates.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  const emulator = bool.fromEnvironment('FOSSDROP_ADB_TEST');
+  Future<void> android(String stage) async {
+    final socket = await Socket.connect(InternetAddress.loopbackIPv4, 48131);
+    try {
+      socket.writeln(stage);
+      await socket.flush();
+      final response = await socket
+          .cast<List<int>>()
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 75));
+      expect(response, 'ok', reason: stage);
+    } finally {
+      socket.destroy();
+    }
+  }
 
   testWidgets('pair, accept, restart, send back and clear on the native host', (
     tester,
@@ -291,23 +307,6 @@ void main() {
     expect(await File(receivedPath).exists(), isFalse);
     expect(await File(opticalPath).exists(), isFalse);
     expect(await source.exists(), isTrue);
-    const emulator = bool.fromEnvironment('FOSSDROP_ADB_TEST');
-    Future<void> android(String stage) async {
-      final socket = await Socket.connect(InternetAddress.loopbackIPv4, 48131);
-      try {
-        socket.writeln(stage);
-        await socket.flush();
-        final response = await socket
-            .cast<List<int>>()
-            .transform(utf8.decoder)
-            .join()
-            .timeout(const Duration(seconds: 75));
-        expect(response, 'ok', reason: stage);
-      } finally {
-        socket.destroy();
-      }
-    }
-
     const note = '  Café 🍵\nhttps://example.org/  ';
     // On small screens Clear scrolls the header out of the lazy list.
     await tester.pumpAndSettle();
@@ -780,8 +779,17 @@ void main() {
     session.remove(session.peers[route.pin]!);
     await event('removed');
     await session.settingsSaved;
-    if (emulator) await verifyAndroidInstaller(tester, android);
     await tester.pumpWidget(const SizedBox.shrink());
     debugPrint('Native session: verified background receipt and peer removal');
   });
+
+  if (emulator) {
+    // Finish the sharing test and dispose both native peers before Settings.
+    testWidgets('Android update permission and installer cancellation', (
+      tester,
+    ) async {
+      await verifyAndroidInstaller(tester, android);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 }

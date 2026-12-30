@@ -29,6 +29,7 @@ Future<void> verifyAndroidInstaller(
   await android('updater-fixture');
   expect(await fixture.length(), size);
   expect((await sha256.bind(fixture.openRead()).first).toString(), sha);
+  debugPrint('Android updater: verified $size-byte test fixture for $version');
 
   final name = 'fossdrop-android-$version.apk';
   const tag = 'v-installer-fixture';
@@ -52,7 +53,11 @@ Future<void> verifyAndroidInstaller(
   );
   var downloads = 0;
 
-  Future<void> until(bool Function() condition, String stage) async {
+  Future<void> until(
+    bool Function() condition,
+    String stage, {
+    bool pump = true,
+  }) async {
     final clock = Stopwatch()..start();
     while (!condition()) {
       if (clock.elapsed > const Duration(seconds: 45)) {
@@ -62,7 +67,7 @@ Future<void> verifyAndroidInstaller(
           '${tester.widgetList<Text>(find.byType(Text)).map((w) => w.data).toList()}',
         );
       }
-      if (tester.binding.lifecycleState == AppLifecycleState.resumed) {
+      if (pump && tester.binding.lifecycleState == AppLifecycleState.resumed) {
         await tester.pump(const Duration(milliseconds: 100));
       } else {
         // A paused Android Activity does not render Flutter frames.
@@ -84,16 +89,26 @@ Future<void> verifyAndroidInstaller(
     await tester.tap(target.hitTestable());
   }
 
-  Future<void> paused() => until(
-    () => tester.binding.lifecycleState == AppLifecycleState.paused,
-    'leaving for Android Settings/installer',
-  );
-  Future<void> returned(String button) => until(
+  // A timed pump queued while resumed can deadlock if Android takes focus
+  // before the frame is drawn. The installer dialog can leave us inactive
+  // rather than fully paused; the host checks the actual system UI in both cases.
+  Future<void> leaving({bool dialog = false}) => until(
     () =>
-        tester.binding.lifecycleState == AppLifecycleState.resumed &&
-        ready(button),
-    'returning to $button',
+        tester.binding.lifecycleState == AppLifecycleState.paused ||
+        (dialog && tester.binding.lifecycleState == AppLifecycleState.inactive),
+    'leaving for Android ${dialog ? 'installer' : 'Settings'}',
+    pump: false,
   );
+  Future<void> returned(String button) async {
+    await until(
+      () => tester.binding.lifecycleState == AppLifecycleState.resumed,
+      'resuming FossDrop',
+      pump: false,
+    );
+    // Don't match the stale button from the last frame before leaving the app.
+    await tester.pump();
+    await until(() => ready(button), 'returning to $button');
+  }
 
   final previous = HttpOverrides.current;
   // Keep Flutter's binding and widgets in the same zone. Only this final test
@@ -108,6 +123,7 @@ Future<void> verifyAndroidInstaller(
     }
     if (requested == url) {
       downloads++;
+      debugPrint('Android updater: starting fixture download $downloads');
       return _Response(fixture.openRead(), size);
     }
     throw StateError('Unexpected updater test request: $requested');
@@ -120,7 +136,7 @@ Future<void> verifyAndroidInstaller(
 
     // Declining unknown-source access removes the downloaded APK and resets UI.
     await tap('Download and install');
-    await paused();
+    await leaving();
     await android('updater-settings-denied');
     await returned('Download and install');
     expect(await apk.exists(), isFalse);
@@ -130,7 +146,7 @@ Future<void> verifyAndroidInstaller(
 
     // Granting it must retain the verified APK for the existing next step.
     await tap('Download and install');
-    await paused();
+    await leaving();
     await android('updater-settings-granted');
     await returned('Open installer');
     expect(await apk.length(), size);
@@ -138,7 +154,7 @@ Future<void> verifyAndroidInstaller(
     expect(downloads, 2);
 
     await tap('Open installer');
-    await paused();
+    await leaving(dialog: true);
     await android('updater-installer-open');
     // Never remove the FileProvider backing file while Android is reading it.
     expect(await channel.invokeMethod<bool>('cleanup'), isFalse);
