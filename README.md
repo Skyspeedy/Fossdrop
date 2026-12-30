@@ -75,6 +75,8 @@ The published build 1112 predates these additions; their physical-phone
 behaviour is **UNVERIFIED**. No new release is published automatically.
 The [verified CI build 1118 record](docs/android-releases.md#verified-updater-build-1118--ci-only)
 links the signed test APKs and lists the measured full/ABI/patch download sizes.
+See the [installed-APK and update-screen tests](docs/android-releases.md#aosp-installed-apk-delta-verification)
+for AOSP reconstruction, fallback and cancellation results and newer signed builds.
 
 ### Appearance
 

@@ -129,6 +129,51 @@ the update page cancels the pending update unless Android still owns that URI.
 
 Physical-phone checks for these additions are **UNVERIFIED**.
 
+## AOSP installed-APK delta verification
+
+All four jobs passed in [run 66][delta-ci] (`a08598e`, 30 December 2026).
+The [Android job][delta-job] used local HTTP fixtures and Android's real
+installed version, supported ABIs and `sourceDir` on AOSP API 35. The host
+created a private test patch from the Flutter integration APK (code 7) to the
+signed x86_64 CI target. This patch was outside the artifact directory.
+
+- With all four APK variants advertised, the app requested only the 12,294,302-byte
+  test patch. Its separate output matched the 29,798,907-byte x86_64 APK's
+  SHA-256. The complete universal APK was 78,657,095 bytes.
+- The installed test app used the disposable debug key. Native identity checks
+  rejected the release-key APK and left an empty update cache. The separate
+  matching-key installer test tapped **Cancel** and verified cleanup.
+- A damaged patch triggered exactly one complete x86_64 download, with the
+  same verified output. Cancelling a patch left no partial files and made no
+  complete-APK request. The installed APK's SHA-256 still matched the base.
+- Package replacement and cold-launch cleanup passed. The release-key upgrade
+  test installed universal 1131 → x86_64 1132 → universal 1132 in place and
+  retained both Dark mode and `firstInstallTime`.
+
+[Download signed build 1132 (`android-66`)][delta-apk] (GitHub sign-in required;
+expires 13 January 2027 at 17:13 UTC). Choose one matching standalone APK or
+`fossdrop-android-1132.apk` for the universal variant. The `download-sizes.json`
+in the ZIP describes the distributed patches from builds 1112 and 1131. The
+private test patch size above does not predict savings from either baseline.
+See the [phone checklist](#new-updater-verification-checklist); physical phones
+remain **UNVERIFIED**.
+
+### AOSP size display and fallback cancellation
+
+[Run 67][update-ui-ci] (`dc8570a`) passed all four jobs. The [Android test][update-ui-job]
+verified that opening **App updates** made no request. **Check for updates**
+requested metadata only. Before downloading, the page showed every size in MiB
+and bytes: universal 78,657,091; ARM64 28,013,052; ARMv7 23,293,038; x86_64
+29,798,903; and the private test patch 12,294,291. It selected the patch and
+showed the complete x86_64 APK as fallback.
+
+The fixture corrupted the patch, then paused the complete download after its
+first 64 KiB. With a partial file on disk, the test tapped **Cancel update**,
+checked the removal message, verified no further requests and found the cache
+empty. Installer cancellation, signer rejection and upgrade retention also
+passed for this run. [Signed build 1134 (`android-67`)][update-ui-apk] expires
+13 January 2027 at 17:21 UTC. Physical-phone behaviour is **UNVERIFIED**.
+
 ## AOSP installer-return verification
 
 All four jobs passed in [CI run 64][installer-ci] for `18327ca` on 30 December
@@ -256,3 +301,9 @@ remain outstanding.
 [installer-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52782819329
 [installer-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52782819329/job/163375831504
 [installer-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52782819329/artifacts/18255011838
+[delta-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52796887415
+[delta-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52796887415/job/163424173532
+[delta-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52796887415/artifacts/18261647349
+[update-ui-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52798186320
+[update-ui-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52798186320/job/163428572703
+[update-ui-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52798186320/artifacts/18262325613

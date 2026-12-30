@@ -216,19 +216,18 @@ synthetic camera frames do not count as real phones.
   check, and [63][installer-download] after starting the download. The passing
   test isolates the updater, resets Battery Saver after the background receipt
   assertions and starts the UI driver before FossDrop loses focus.
-- [x] Add an AOSP installed-base delta test using a private patch from the
-  integration APK to the signed x86_64 CI target. A local run with saved APKs
-  and stubbed Android calls reconstructed the 29,798,907-byte build 1118 target
-  from a 12,294,467-byte patch, fell back to that ABI on corruption, and removed
-  staging on cancellation with no fallback. Four host-driver tests passed.
-  AOSP selection, reconstruction and rejection of the mismatched signer pending;
-  physical phones **UNVERIFIED**.
-- [x] Extend the AOSP update-screen scenario to check manual lookup, every
-  displayed download size, the selected patch and the complete-APK fallback.
-  The fixture pauses a corrupt patch's fallback after 64 KiB to exercise
-  **Cancel update**. Local Dart verified the paused stream, status, request
-  order and empty staging after cancellation with a stubbed platform channel.
-  Flutter UI verification pending; physical phones **UNVERIFIED**.
+- [x] Verify installed-base delta updates on AOSP API 35. [Run 66, `a08598e`][delta-ci]
+  passed all four jobs. The app selected the x86_64 patch by its installed APK
+  hash, reconstructed the [signed build 1132 APK][delta-apk] in a separate file,
+  and rejected the mismatched signing key. Corruption downloaded the complete
+  selected ABI; cancellation removed staging without fallback. The installed
+  APK hash was unchanged. [Evidence and byte counts](android-releases.md#aosp-installed-apk-delta-verification).
+  Physical phones **UNVERIFIED**.
+- [x] Verify the update screen in [run 67, `dc8570a`][update-ui-ci] (all four
+  jobs passed). AOSP checked manual lookup, all displayed APK and patch sizes,
+  and the complete x86_64 fallback. **Cancel update** during the paused fallback
+  removed the partially written file without opening the installer. [Signed
+  build 1134][update-ui-apk] expires 13 January 2027. Physical phones **UNVERIFIED**.
 - [ ] Verify the new updater cleanup, ABI selection and patch/fallback paths on
   physical phones using the [new updater checklist](android-releases.md#new-updater-verification-checklist).
   **UNVERIFIED**. The owner’s existing-updater confirmation does not cover them.
@@ -346,3 +345,7 @@ repository yet; locate it before choosing the format or migration strategy.
 [installer-download]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52776032128
 [installer-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52782819329
 [installer-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52782819329/artifacts/18255011838
+[delta-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52796887415
+[delta-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52796887415/artifacts/18261647349
+[update-ui-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52798186320
+[update-ui-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52798186320/artifacts/18262325613
