@@ -110,6 +110,14 @@ Future<void> verifyAndroidInstaller(
     await until(() => ready(button), 'returning to $button');
   }
 
+  Future<void> visitSettings(String stage, String button) async {
+    await tap('Download and install');
+    // Start the driver during the download, while FossDrop can still open the
+    // control socket. It waits for the real Settings switch before responding.
+    await Future.wait([android(stage), leaving()]);
+    await returned(button);
+  }
+
   final previous = HttpOverrides.current;
   // Keep Flutter's binding and widgets in the same zone. Only this final test
   // section uses fixture HTTP, and no native channel or installer is mocked.
@@ -137,27 +145,23 @@ Future<void> verifyAndroidInstaller(
     await until(() => ready('Download and install'), 'checking for updates');
 
     // Declining unknown-source access removes the downloaded APK and resets UI.
-    await tap('Download and install');
-    await leaving();
-    await android('updater-settings-denied');
-    await returned('Download and install');
+    await visitSettings('updater-settings-denied', 'Download and install');
     expect(await apk.exists(), isFalse);
     expect(apk.parent.listSync(), isEmpty);
     expect(find.text('Open installer'), findsNothing);
     expect(downloads, 1);
 
     // Granting it must retain the verified APK for the existing next step.
-    await tap('Download and install');
-    await leaving();
-    await android('updater-settings-granted');
-    await returned('Open installer');
+    await visitSettings('updater-settings-granted', 'Open installer');
     expect(await apk.length(), size);
     expect((await sha256.bind(apk.openRead()).first).toString(), sha);
     expect(downloads, 2);
 
     await tap('Open installer');
-    await leaving(dialog: true);
-    await android('updater-installer-open');
+    await Future.wait([
+      android('updater-installer-open'),
+      leaving(dialog: true),
+    ]);
     // Never remove the FileProvider backing file while Android is reading it.
     expect(await channel.invokeMethod<bool>('cleanup'), isFalse);
     expect(await apk.exists(), isTrue);

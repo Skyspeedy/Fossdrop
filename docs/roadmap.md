@@ -214,6 +214,13 @@ synthetic camera frames do not count as real phones.
   fixture, then timed out waiting for `resumed` at the initial in-app check.
   Flutter resets lifecycle state between tests. The second fix waits for the
   enabled download button there and requires `resumed` after each system UI visit.
+  [Run 63][installer-download] reached the first fixture download but Flutter
+  disconnected before the Settings driver handshake. Android reported a
+  background force-stop, with no crash trace. The sharing scenario left Battery
+  Saver on after its foreground service stopped. The third test-only fix resets
+  and verifies power state after the receipt checks, starts the UI driver while
+  FossDrop is still foregrounded and logs activity transitions on failure.
+  All four driver tests passed locally, including power-state isolation.
   Emulator verification is pending; physical phones remain **UNVERIFIED**.
 - [ ] Verify the new updater cleanup, ABI selection and patch/fallback paths on
   physical phones using the [new updater checklist](android-releases.md#new-updater-verification-checklist).
@@ -329,3 +336,4 @@ repository yet; locate it before choosing the format or migration strategy.
 [updater-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52746506206/artifacts/18240606934
 [installer-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52760788080
 [installer-isolated]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52771377153
+[installer-download]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52776032128

@@ -45,15 +45,20 @@ def notifications(expected):
         time.sleep(0.25)
 
 
-def battery_saver():
-    adb('shell', 'cmd', 'battery', 'unplug')
-    adb('shell', 'cmd', 'power', 'set-mode', '1')
+def battery_saver(enabled):
+    mode = '1' if enabled else '0'
+    if enabled:
+        adb('shell', 'cmd', 'battery', 'unplug')
+    adb('shell', 'cmd', 'power', 'set-mode', mode)
+    if not enabled:
+        adb('shell', 'cmd', 'battery', 'reset')
     deadline = time.monotonic() + 8
-    while adb('shell', 'settings', 'get', 'global', 'low_power') != '1':
+    while adb('shell', 'settings', 'get', 'global', 'low_power') != mode:
         if time.monotonic() > deadline:
-            raise AssertionError('Could not enable AOSP battery saver')
+            raise AssertionError(f'Could not set AOSP battery saver to {mode}')
         time.sleep(0.25)
-    print('AOSP battery saver enabled for background receipt', flush=True)
+    print('AOSP battery saver enabled for background receipt' if enabled else
+          'AOSP battery saver off and battery simulation reset before updater test', flush=True)
 
 
 def tap_document(*labels, allow_restored_folder=False):
@@ -145,7 +150,7 @@ def check(stage):
         tap_document('Allow')
     elif stage == 'home':
         notifications({1})
-        battery_saver()
+        battery_saver(True)
         adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
     elif stage == 'offer':
         notifications({1, 2})
@@ -156,6 +161,9 @@ def check(stage):
         adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.MainActivity')
     elif stage == 'disabled':
         notifications({3})
+        # The receiver is now stopped. Don't carry the sharing test's power
+        # restrictions into Flutter's next background trip to Android Settings.
+        battery_saver(False)
     elif stage == 'updater-fixture':
         # Write directly into the debug app sandbox; no shared-storage grant or
         # root is needed to make this APK readable to the production updater.
@@ -164,7 +172,8 @@ def check(stage):
                             f"run-as {PACKAGE} sh -c 'cat > cache/installer-fixture.apk'"],
                            stdin=stream, check=True, timeout=60)
     elif stage in ('updater-settings-denied', 'updater-settings-granted'):
-        toggle = updater_node('settings', checked=False)
+        # The app requests this stage while the download is still in progress.
+        toggle = updater_node('settings', checked=False, timeout=45)
         if stage == 'updater-settings-granted':
             tap_node(toggle)
             updater_node('settings', checked=True)
@@ -181,9 +190,9 @@ def check(stage):
         raise ValueError(f'Unexpected Android integration stage: {stage}')
 
 
-def updater_node(screen, *, checked=None, label=None):
+def updater_node(screen, *, checked=None, label=None, timeout=20):
     """Only interact with the real Settings switch or installer Cancel button."""
-    deadline = time.monotonic() + 20
+    deadline = time.monotonic() + timeout
     path = '/sdcard/fossdrop-updater-ui.xml'
     seen = []
     while time.monotonic() < deadline:
@@ -212,10 +221,15 @@ def tap_node(node):
 
 def updater_failure_info(pid):
     # A lost VM connection can leave Flutter with only "did not complete".
-    # Capture the app's exit reason before the test runner's own force-stop.
+    # Look for the system UI transition even if the runner already stopped the app.
     try:
         exits = adb('shell', 'dumpsys', 'activity', 'exit-info', PACKAGE)
         print('FossDrop exit history:', *exits.splitlines()[:16], sep='\n', flush=True)
+        events = adb('logcat', '-b', 'events', '-d', '-v', 'brief', 'wm_resume_activity:I',
+                     'wm_pause_activity:I', 'wm_stop_activity:I', 'am_kill:I', '*:S')
+        transitions = [line for line in events.splitlines()
+                       if any(name in line for name in (PACKAGE, 'com.android.settings/', '.packageinstaller/'))]
+        print('Updater activity transitions:', *transitions[-15:], sep='\n', flush=True)
         if pid.isdecimal():
             crash = adb('logcat', '-b', 'crash', '-d', '--pid=' + pid, '-t', '64')
             if crash:

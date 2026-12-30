@@ -19,6 +19,29 @@ class UpdaterDriver(unittest.TestCase):
             'bounds': '[10,20][110,60]', **attributes,
         }), encoding='unicode')
 
+    def test_battery_saver_covers_receipt_but_does_not_leak_into_settings(self):
+        unplugged, mode = False, '0'
+
+        def adb(*args):
+            nonlocal unplugged, mode
+            if args[:3] == ('shell', 'cmd', 'battery'):
+                unplugged = args[3] == 'unplug'
+            elif args[:4] == ('shell', 'cmd', 'power', 'set-mode'):
+                mode = args[4]
+            elif args == ('shell', 'settings', 'get', 'global', 'low_power'):
+                return mode
+            return ''
+
+        with patch.object(driver, 'adb', side_effect=adb), patch.object(driver, 'notifications'):
+            driver.check('home')
+            driver.check('offer')
+            driver.check('received')
+            self.assertEqual((unplugged, mode), (True, '1'))
+            driver.check('disabled')
+            self.assertEqual((unplugged, mode), (False, '0'))
+            with self.assertRaisesRegex(AssertionError, 'turned off during receipt'):
+                driver.check('received')
+
     def test_permission_denial_does_not_toggle_and_grant_does(self):
         state = False
 
