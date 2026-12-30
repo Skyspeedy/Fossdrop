@@ -66,7 +66,10 @@ def android_host(host):
         </provider>
         <service android:name=".ReceiveService" android:exported="false"
             android:foregroundServiceType="connectedDevice" android:stopWithTask="false" />
-        <receiver android:name=".OfferAction" android:exported="false" />''')
+        <receiver android:name=".OfferAction" android:exported="false" />
+        <receiver android:name=".UpdateFinished" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+        </receiver>''')
     shutil.copyfile(overlay / 'launcher.xml', main / 'res/drawable/launcher.xml')
     shutil.copyfile(overlay / 'notification.xml', main / 'res/drawable/notification.xml')
     (main / 'res/xml').mkdir(exist_ok=True)
@@ -79,6 +82,10 @@ def android_host(host):
         shutil.copyfile(source, target)
         replace(target, 'package org.fossdrop.app', package)
     gradle = host / 'app/build.gradle.kts'
+    # A universal APK and each standalone ABI APK must be interchangeable in
+    # place. Flutter's default ABI offsets would prevent later universal updates.
+    with (host / 'gradle.properties').open('a', encoding='utf-8') as out:
+        out.write('\nforce-version-code-ignoring-abi=true\n')
     replace(gradle, 'minSdk = flutter.minSdkVersion', 'minSdk = maxOf(24, flutter.minSdkVersion)')
     replace(gradle, '    buildTypes {', '''    val updateKey = System.getenv("FOSSDROP_ANDROID_KEYSTORE")
     if (updateKey != null) {

@@ -4,7 +4,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/services.dart' show PlatformException;
+import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as image;
 import 'package:integration_test/integration_test.dart';
@@ -27,6 +28,39 @@ void main() {
   ) async {
     final temp = await Directory.systemTemp.createTemp('fossdrop-peer-');
     addTearDown(() => temp.delete(recursive: true));
+    if (Platform.isAndroid) {
+      const updates = MethodChannel('org.fossdrop/updates');
+      final info = (await updates.invokeMapMethod<String, Object>('info'))!;
+      expect(info['abis'], isNotEmpty);
+      expect(await File(info['sourcePath'] as String).exists(), isTrue);
+      final bytes = utf8.encode('not an APK');
+      final args = {
+        'version': (info['version'] as int) + 1,
+        'sha': sha256.convert(bytes).toString(),
+      };
+      final apk = File((await updates.invokeMethod<String>('path', args))!);
+      await apk.parent.create(recursive: true);
+      await apk.writeAsBytes(bytes);
+      final partial = File(
+        p.join(apk.parent.path, 'download-stale', 'update.part'),
+      );
+      await partial.parent.create();
+      await partial.writeAsBytes(bytes);
+      expect(await updates.invokeMethod<bool>('cleanup'), isTrue);
+      expect(apk.parent.listSync(), isEmpty);
+      await apk.writeAsBytes(bytes);
+      expect(await updates.invokeMethod<bool>('exists', args), isTrue);
+      await expectLater(
+        updates.invokeMethod<bool>('install', args),
+        throwsA(
+          isA<PlatformException>().having((e) => e.code, 'code', 'identity'),
+        ),
+      );
+      expect(await updates.invokeMethod<bool>('exists', args), isFalse);
+      debugPrint(
+        'Android updater: native cleanup and invalid APK rejection passed',
+      );
+    }
     final peer = Engine(temp.path, 'Test phone', '');
     addTearDown(peer.close);
     final info = peer.call(['info']);

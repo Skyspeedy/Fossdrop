@@ -167,9 +167,25 @@ synthetic camera frames do not count as real phones.
   production Dart updater with only Android platform calls stubbed. Build 1110
   was offered 1112; equal/newer builds were not. Streaming size/SHA-256 validation
   passed and the download matched the CI APK byte-for-byte.
-- [ ] Verify **App updates → Download and install** in the real app, including
-  Android's installer handoff, confirmation and retained app data. Network checks
-  above do not verify the Android UI or physical-phone behaviour: **UNVERIFIED**.
+- [x] Owner confirmed the existing real-app download, installation and signing
+  flow works. Preserve this baseline. Phone model/Android version and a separate
+  retained-data result were not recorded; do not extend this confirmation to
+  other phone checks.
+- [x] Implement the owner-requested Android updater extension: processor-specific
+  standalone APKs alongside the compatible universal APK, exact-installed-APK
+  copy/literal patches with reconstructed SHA-256 validation and complete-APK
+  fallback, cancellation, full/ABI/patch size reporting, and update-cache cleanup
+  at cold launch, installer return and package replacement. Signing and native
+  APK identity checks are retained. Eight Dart updater tests, five decoder
+  fixtures and two Python producer/report tests pass locally (Android channel
+  calls stubbed). A 17,232-byte patch reconstructed the saved signed 1112 APK
+  from 1110 with the exact target hash; this small baseline change is not a
+  forecast of future savings. Full Flutter CI/AOSP checks are pending. See
+  [format, release procedure and tests](android-releases.md#abi-apks-patches-and-cleanup).
+  This scope is app updates only; M3/M4 transfer-delta work is not started.
+- [ ] Verify the new updater cleanup, ABI selection and patch/fallback paths on
+  physical phones using the [new updater checklist](android-releases.md#new-updater-verification-checklist).
+  **UNVERIFIED**. The owner’s existing-updater confirmation does not cover them.
 - [ ] Run the M2 physical-phone checklist. **UNVERIFIED**.
 
 ### M2 physical-phone checklist

@@ -39,6 +39,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         ReceiverHost.attach(this, engine)
+        AppUpdates.attach(this)
         updates = MethodChannel(engine.dartExecutor.binaryMessenger, "org.fossdrop/updates")
         updates.setMethodCallHandler { call, result ->
             AppUpdates.handle(this, call.method, call.argument<Number>("version"), call.argument<String>("sha"), result)
@@ -194,6 +195,7 @@ class MainActivity : FlutterActivity() {
 
     @Deprecated("Uses the FlutterActivity result bridge")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (AppUpdates.activityResult(this, requestCode)) return
         if (requestCode == STORAGE) {
             FileAccess.settings?.success(SharedStorage.allowed())
             FileAccess.settings = null

@@ -53,6 +53,7 @@ def main():
     number = 1000 + 2 * int(os.environ['GITHUB_RUN_NUMBER'])
     artifacts = Path(os.environ['RUNNER_TEMP'])
     old, new = (str(artifacts / f'fossdrop-android-{n}.apk') for n in (number - 1, number))
+    split = str(Path('build/android-update') / f'fossdrop-android-{number}-x86_64.apk')
     assert 'Success' in adb('uninstall', PACKAGE)  # CI instrumentation uses a disposable key.
     assert 'Success' in adb('install', old)
     before, installed = info()
@@ -63,12 +64,17 @@ def main():
         tap(find_node('Dark', selected=False))
         find_node('Dark', selected=True)
         adb('shell', 'am', 'force-stop', PACKAGE)
-        assert 'Success' in adb('install', '-r', new)
+        assert 'Success' in adb('install', '-r', split)
         after, still_installed = info()
         assert (after, still_installed) == (number, installed), (after, still_installed)
         appearance()
         find_node('Dark', selected=True)
-        print(f'Persistent signing: {before} → {after} installed in place; '
+        adb('shell', 'am', 'force-stop', PACKAGE)
+        assert 'Success' in adb('install', '-r', new)
+        assert info() == (number, installed), info()
+        appearance()
+        find_node('Dark', selected=True)
+        print(f'Persistent signing: universal {before} → x86_64 {after} → universal {after} installed in place; '
               'firstInstallTime and saved Dark mode preserved.', flush=True)
     finally:
         adb('shell', 'rm', '-f', UI_DUMP)

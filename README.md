@@ -14,7 +14,10 @@ Phase 1 was approved after two physical Android phones successfully paired,
 transferred files both ways, declined a file and restarted. Those results are
 for Phase 1; this build has not been tested on physical devices.
 
-**UNVERIFIED on physical devices:** all changes since Phase 1, including
+The owner has confirmed the existing in-app Android download, install and
+signing flow works. This does not verify the other changes below.
+
+**UNVERIFIED on physical devices:** other changes since Phase 1, including
 Android background receiving (Home, Recents and lock screen), notification
 actions, activity reattachment, Android system sharing, cancel/resume, and the
 Android file browser and system picker on low-RAM phones. Text and image
@@ -33,7 +36,9 @@ For Windows, Linux or newer development builds, use CI artifacts:
 2. Open the latest successful run. Under **Artifacts**, download `android-<number>`,
    `windows-<number>` or `linux-<number>` and extract the ZIP.
 3. **Android:** install `fossdrop-android-<version-code>.apk` from the extracted
-   folder. These builds use FossDrop’s persistent signing key. If you already
+   folder, or the smaller `-arm64-v8a.apk`, `-armeabi-v7a.apk` or `-x86_64.apk`
+   for your processor when available. Each ABI APK installs on its own; do not
+   install `.fdpatch` files. These builds use FossDrop’s persistent signing key. If you already
    have a disposable-key `app-debug.apk` installed, Android requires a one-time
    uninstall before you can switch. **Save any files you need outside the app
    before uninstalling.** Pair again after reinstalling, removing stale entries
@@ -57,6 +62,17 @@ certificate before opening Android’s installer. If Android asks, enable
 **Allow from this source**, return to FossDrop and tap **Open installer**. Android
 asks you to confirm the install. The release must be publicly readable for the
 anonymous checker to see it. See [release signing and backup](docs/android-releases.md).
+
+New development builds prefer a standalone APK for the phone’s processor and
+show the universal, ABI and applicable patch sizes. When an exact installed-APK
+patch is available and smaller, FossDrop reconstructs a separate APK, verifies
+its SHA-256, and uses the same identity checks and Android confirmation. Any
+patch error falls back to the complete selected APK. **Cancel update** removes
+downloaded update files; cleanup also runs after installer cancellation/failure,
+successful replacement and the next cold launch. The APK is retained while the
+installer is using it or while you enable **Allow from this source**.
+The published build 1112 predates these additions; their physical-phone
+behaviour is **UNVERIFIED**. No new release is published automatically.
 
 ### Appearance
 

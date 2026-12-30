@@ -68,6 +68,7 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-pub
       - run: flutter test --no-pub
+      - run: python test/apk_patch_test.py
       - name: Linux development packages
         if: matrix.target == 'linux'
         run: |
@@ -124,6 +125,7 @@ jobs:
           for abi in arm64-v8a armeabi-v7a x86_64; do
             unzip -Z1 "${{ matrix.output }}" | grep -Fx "lib/$abi/libfossdrop_core.so"
           done
+          cp "${{ matrix.output }}" "$RUNNER_TEMP/fossdrop-normal-debug.apk"
       - name: Build Windows application
         if: matrix.target == 'windows'
         run: |
@@ -213,6 +215,38 @@ jobs:
             unzip -Z1 "$apk" | grep -Fx "lib/$abi/libfossdrop_core.so"
           done
           cp "$apk" "build/android-update/fossdrop-android-$code.apk"
+          flutter build apk --release --split-per-abi --build-number "$code"
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            split="build/app/outputs/flutter-apk/app-$abi-release.apk"
+            cert=$("$tools" verify --verbose --print-certs "$split")
+            digest=$(sed -nE 's/^(V[123](\.[0-9]+)? )?Signer( #[0-9]+)?:? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\4/p' <<< "$cert")
+            test "${digest,,}" = "$expected"
+            grep -Fxq 'Number of signers: 1' <<< "$cert"
+            "$aapt" dump badging "$split" > "$RUNNER_TEMP/split-package.txt"
+            grep -F "name='org.fossdrop.fossdrop' versionCode='$code'" "$RUNNER_TEMP/split-package.txt"
+            unzip -Z1 "$split" | grep -Fx "lib/$abi/libfossdrop_core.so"
+            test "$(unzip -Z1 "$split" | awk -F/ '$1 == "lib" && NF > 2 {print $2}' | sort -u)" = "$abi"
+            cp "$split" "build/android-update/fossdrop-android-$code-$abi.apk"
+          done
+      - name: Generate APK patches and download size report
+        if: matrix.target == 'android'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/update-base
+          code=$((1000 + 2 * GITHUB_RUN_NUMBER))
+          cp "$RUNNER_TEMP/fossdrop-android-$((code - 1)).apk" build/update-base/
+          # An unavailable baseline never blocks a complete-APK release.
+          if gh release download --pattern '*.apk' --dir build/public-update-base; then
+            cp build/public-update-base/*.apk build/update-base/
+          else
+            echo '::warning::Public baseline unavailable; only the CI baseline will have patches.'
+          fi
+          python tool/android_update_assets.py --output build/android-update --base-dir build/update-base | tee build/download-sizes.txt
+          cat build/download-sizes.txt >> "$GITHUB_STEP_SUMMARY"
+          flutter test --no-pub test/apk_patch_test.dart --dart-define=FOSSDROP_RELEASE_PATCH_TEST=true
       - name: Install APK and exercise sharing on an AOSP emulator
         if: matrix.target == 'android'
         timeout-minutes: 15
@@ -227,11 +261,15 @@ jobs:
             adb shell am start -W -n org.fossdrop.fossdrop/.MainActivity
             adb shell am force-stop org.fossdrop.fossdrop
             python tool/android_background_test.py
+            python tool/android_update_cleanup_test.py
             python tool/android_update_test.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.target == 'android'
         with:
           name: android-${{ github.run_number }}
-          path: build/android-update/*.apk
+          path: |
+            build/android-update/*.apk
+            build/android-update/*.fdpatch
+            build/android-update/download-sizes.json
           if-no-files-found: error
           retention-days: 14
