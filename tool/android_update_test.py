@@ -27,7 +27,7 @@ def appearance():
     tap(find_node('appearance-settings', attribute='resource-id'))
 
 
-def find_node(label, *, attribute=None, selected=None):
+def find_node(label, *, attribute=None, selected=None, by_line=False):
     deadline = time.monotonic() + 25
     attributes = (attribute,) if attribute else ('text', 'content-desc')
     while time.monotonic() < deadline:
@@ -36,7 +36,8 @@ def find_node(label, *, attribute=None, selected=None):
             root = ET.fromstring(adb('shell', 'cat', UI_DUMP))
             for node in root.iter('node'):
                 if (node.get('package') == PACKAGE
-                        and any(node.get(name) == label for name in attributes)
+                        and any((label in node.get(name, '').splitlines() if by_line else node.get(name) == label)
+                                for name in attributes)
                         and (selected is None or node.get('selected') == str(selected).lower())):
                     return node
         time.sleep(0.25)

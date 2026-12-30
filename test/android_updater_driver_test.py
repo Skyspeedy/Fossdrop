@@ -1,4 +1,4 @@
-"""Fixture checks for the AOSP updater UI driver; no device or root required."""
+"""Fixture checks for the AOSP Settings and installer drivers; no device required."""
 from pathlib import Path
 import sys
 import unittest
@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tool'))
 import android_background_test as driver
+import android_storage_test as storage
 
 
 class UpdaterDriver(unittest.TestCase):
@@ -99,6 +100,29 @@ class UpdaterDriver(unittest.TestCase):
             with self.assertRaises(ValueError):
                 driver.check('updater-confirm-install')
             adb.assert_not_called()
+
+    def test_storage_switch_requires_the_correct_app_and_permission(self):
+        settings = 'com.android.settings'
+        app = self.node(settings, storage.APP)
+        title = self.node(settings, 'Allow access to manage all files')
+        toggle = self.node(settings, checkable='true', checked='false')
+        other = self.node(driver.PACKAGE, checkable='true', checked='false')
+        correct = ET.fromstring(self.hierarchy(app, title, toggle, other))
+        self.assertIsNotNone(storage.storage_switch(correct, False))
+        self.assertIsNone(storage.storage_switch(correct, True))
+        for nodes in [(app, title, other), (app, toggle), (title, toggle),
+                      (app, title, toggle, toggle), (self.node(settings, 'Other'), title, toggle)]:
+            self.assertIsNone(storage.storage_switch(ET.fromstring(self.hierarchy(*nodes)), False))
+
+    def test_storage_grant_is_reset_even_if_reopening_fails(self):
+        with patch.object(storage, 'find_node'), patch.object(storage, 'tap') as tap, \
+                patch.object(storage, 'switch', side_effect=['off', 'grant', 'on']), \
+                patch.object(storage, 'adb') as adb, patch.object(storage, 'launch', side_effect=TimeoutError):
+            with self.assertRaises(TimeoutError):
+                storage.main()
+            self.assertEqual([c.args[0] for c in tap.call_args_list if isinstance(c.args[0], str)], ['grant'])
+            adb.assert_any_call('shell', 'appops', 'set', '--uid', driver.PACKAGE,
+                                'MANAGE_EXTERNAL_STORAGE', 'default')
 
 
 if __name__ == '__main__':

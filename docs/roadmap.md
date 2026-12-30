@@ -109,8 +109,11 @@ synthetic camera frames do not count as real phones.
   1 bytes). AOSP UI verification pending; physical phones **UNVERIFIED**.
 - [x] Offer **Internal storage** on Android 11+ with optional all-files access,
   alongside individual folder grants. AOSP integration exercises direct listing,
-  preview and selection after removing a grant. The settings UI and physical
-  phones are **UNVERIFIED**.
+  preview and selection after removing a grant. Add an AOSP Settings check
+  for denial with **Add location** still available, grant, restart and directory
+  listing. Six host-driver tests passed locally, including matching only the
+  intended app and permission and resetting access after failure. AOSP Settings
+  result pending; physical phones **UNVERIFIED**.
 - [x] File menu: rename, copy, move and confirmed delete in writable Android
   locations. `integration_test/sharing_test.dart` checks duplicate refusal,
   original bytes, destination contents, cancellation and confirmation.

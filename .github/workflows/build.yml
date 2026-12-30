@@ -280,6 +280,7 @@ jobs:
             adb shell am force-stop org.fossdrop.fossdrop
             python tool/android_background_test.py
             python tool/android_update_cleanup_test.py
+            python tool/android_storage_test.py
             python tool/android_update_test.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.target == 'android'
