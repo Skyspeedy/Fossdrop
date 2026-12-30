@@ -1,6 +1,7 @@
 """Drive a fresh AOSP CI emulator during the Flutter integration test."""
 import base64
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -9,6 +10,9 @@ import subprocess
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+
+import android_update_assets
+import android_update_test
 
 
 PACKAGE = 'org.fossdrop.fossdrop'
@@ -22,6 +26,38 @@ FONT = 'font_weight_adjustment'
 
 def installer_fixture():
     return Path(os.environ['RUNNER_TEMP']) / 'fossdrop-installer-fixture.apk'
+
+
+def stage_file(source, name):
+    # Only the debug app sandbox receives these fixtures, outside cache/updates.
+    with source.open('rb') as stream:
+        subprocess.run(['adb', 'shell', '-T', f"run-as {PACKAGE} sh -c 'cat > cache/{name}'"],
+                       stdin=stream, check=True, timeout=60)
+
+
+def delta_fixture(root, base, version, assets):
+    """Build a private patch from the running Flutter test build to the signed x86_64 APK."""
+    apks = json.loads((assets / 'download-sizes.json').read_text())['apks']
+    target, = (item for item in apks if item['abi'] == 'x86_64')
+    bases, output = root / 'base', root / 'output'
+    bases.mkdir()
+    output.mkdir()
+    (bases / f'fossdrop-android-{version}.apk').symlink_to(base.resolve(strict=True))
+    (output / target['name']).symlink_to((assets / target['name']).resolve(strict=True))
+    report = android_update_assets.prepare(output, bases)
+    assert report['apks'] == [target], 'Signed CI target does not match the size report'
+    patch, = report['patches']
+    # Advertise every actual CI APK. Only the correct ABI and its test delta
+    # are served. Nothing generated under root goes into a release artifact.
+    tag = 'v-delta-fixture'
+    prefix = f'https://github.com/Skyspeedy/Fossdrop/releases/download/{tag}/'
+    metadata = root / 'release.json'
+    metadata.write_text(json.dumps({
+        'tag_name': tag, 'draft': False, 'prerelease': False,
+        'assets': [{'name': item['name'], 'size': item['size'], 'digest': 'sha256:' + item['sha256'],
+                    'browser_download_url': prefix + item['name']} for item in [*apks, patch]],
+    }))
+    return metadata, output / patch['name'], output / target['name']
 
 
 def adb(*args):
@@ -165,12 +201,7 @@ def check(stage):
         # restrictions into Flutter's next background trip to Android Settings.
         battery_saver(False)
     elif stage == 'updater-fixture':
-        # Write directly into the debug app sandbox; no shared-storage grant or
-        # root is needed to make this APK readable to the production updater.
-        with installer_fixture().open('rb') as stream:
-            subprocess.run(['adb', 'shell', '-T',
-                            f"run-as {PACKAGE} sh -c 'cat > cache/installer-fixture.apk'"],
-                           stdin=stream, check=True, timeout=60)
+        stage_file(installer_fixture(), 'installer-fixture.apk')
     elif stage in ('updater-settings-denied', 'updater-settings-granted'):
         # The app requests this stage while the download is still in progress.
         toggle = updater_node('settings', checked=False, timeout=45)
@@ -186,6 +217,17 @@ def check(stage):
     elif stage == 'updater-installer-cancel':
         tap_node(updater_node('installer', label='Cancel'))
         print('Android updater: cancelled the package installer without confirming an update', flush=True)
+    elif stage == 'updater-delta':
+        # Flutter has now rebuilt app-debug.apk with the integration entrypoint.
+        # AndroidUpdates.check must match it to the installed sourceDir by hash.
+        version, _ = android_update_test.info()
+        with tempfile.TemporaryDirectory() as tmp:
+            metadata, patch, target = delta_fixture(
+                Path(tmp), Path('build/app/outputs/flutter-apk/app-debug.apk'),
+                version, Path('build/android-update'))
+            stage_file(metadata, 'delta-fixture.json')
+            stage_file(patch, 'delta-fixture.fdpatch')
+            stage_file(target, 'delta-fixture.apk')
     else:
         raise ValueError(f'Unexpected Android integration stage: {stage}')
 
@@ -255,7 +297,7 @@ def exercise(server, log):
         try:
             for stage in ('share', 'photo', 'pick', 'folder', 'home', 'offer', 'received', 'disabled',
                           'updater-fixture', 'updater-settings-denied', 'updater-settings-granted',
-                          'updater-installer-open', 'updater-installer-cancel'):
+                          'updater-installer-open', 'updater-installer-cancel', 'updater-delta'):
                 print(f'Waiting for Android stage: {stage}', flush=True)
                 deadline = time.monotonic() + (360 if stage == 'share' else 120)
                 while True:
@@ -282,7 +324,9 @@ def exercise(server, log):
                         updater_pid = adb('shell', 'pidof', PACKAGE)
                     check(stage)
                     connection.sendall(b'ok')
-            if test.wait(timeout=90) != 0:
+            # The debug Dart VM hashes the installed APK for selection, patch
+            # application and the final source integrity check.
+            if test.wait(timeout=180) != 0:
                 raise RuntimeError('Flutter integration test failed')
             return True
         except Exception:
@@ -340,7 +384,8 @@ def run():
         finally:
             for args in [('reverse', '--remove', PORT),
                          ('shell', 'rm', '-f', '/sdcard/fossdrop-updater-ui.xml'),
-                         ('shell', 'run-as', PACKAGE, 'rm', '-f', 'cache/installer-fixture.apk'),
+                         ('shell', 'run-as', PACKAGE, 'rm', '-f', 'cache/installer-fixture.apk',
+                          'cache/delta-fixture.json', 'cache/delta-fixture.fdpatch', 'cache/delta-fixture.apk'),
                          ('shell', 'appops', 'set', PACKAGE, 'REQUEST_INSTALL_PACKAGES', 'default'),
                          ('shell', 'appops', 'set', '--uid', PACKAGE, 'MANAGE_EXTERNAL_STORAGE', 'default'),
                          ('shell', 'cmd', 'power', 'set-mode', '0'),

@@ -208,6 +208,13 @@ synthetic camera frames do not count as real phones.
   check, and [63][installer-download] after starting the download. The passing
   test isolates the updater, resets Battery Saver after the background receipt
   assertions and starts the UI driver before FossDrop loses focus.
+- [x] Add an AOSP installed-base delta test using a private patch from the
+  integration APK to the signed x86_64 CI target. A local run with saved APKs
+  and stubbed Android calls reconstructed the 29,798,907-byte build 1118 target
+  from a 12,294,467-byte patch, fell back to that ABI on corruption, and removed
+  staging on cancellation with no fallback. Four host-driver tests passed.
+  AOSP selection, reconstruction and rejection of the mismatched signer pending;
+  physical phones **UNVERIFIED**.
 - [ ] Verify the new updater cleanup, ABI selection and patch/fallback paths on
   physical phones using the [new updater checklist](android-releases.md#new-updater-verification-checklist).
   **UNVERIFIED**. The owner’s existing-updater confirmation does not cover them.

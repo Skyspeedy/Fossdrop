@@ -791,5 +791,10 @@ void main() {
       await verifyAndroidInstaller(tester, android);
       await tester.pumpWidget(const SizedBox.shrink());
     });
+    testWidgets('Android installed-base delta, ABI fallback and cancellation', (
+      tester,
+    ) async {
+      await verifyAndroidDeltas(android);
+    });
   }
 }

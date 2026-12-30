@@ -6,24 +6,38 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:fossdrop/app_updates.dart';
 import 'package:fossdrop/update_page.dart';
+
+const _channel = MethodChannel('org.fossdrop/updates');
+const _version = int.fromEnvironment('FOSSDROP_INSTALLER_VERSION');
+const _installerSha = String.fromEnvironment('FOSSDROP_INSTALLER_SHA');
+final _latest = Uri.https(
+  'api.github.com',
+  '/repos/Skyspeedy/Fossdrop/releases/latest',
+);
+
+Future<File> _updateFile(String sha) async => File(
+  (await _channel.invokeMethod<String>('path', {
+    'version': _version,
+    'sha': sha,
+  }))!,
+);
 
 Future<void> verifyAndroidInstaller(
   WidgetTester tester,
   Future<void> Function(String) android,
 ) async {
-  const channel = MethodChannel('org.fossdrop/updates');
-  const version = int.fromEnvironment('FOSSDROP_INSTALLER_VERSION');
+  const version = _version;
   const size = int.fromEnvironment('FOSSDROP_INSTALLER_SIZE');
-  const sha = String.fromEnvironment('FOSSDROP_INSTALLER_SHA');
-  final installed = (await channel.invokeMapMethod<String, Object>('info'))!;
+  const sha = _installerSha;
+  final installed = (await _channel.invokeMapMethod<String, Object>('info'))!;
   expect(version, greaterThan(installed['version'] as int));
-  final args = {'version': version, 'sha': sha};
-  final apk = File((await channel.invokeMethod<String>('path', args))!);
+  final apk = await _updateFile(sha);
   // This copy is outside cache/updates so cleanup cannot remove the fixture.
   final fixture = File('${apk.parent.parent.path}/installer-fixture.apk');
   await android('updater-fixture');
@@ -119,14 +133,10 @@ Future<void> verifyAndroidInstaller(
   }
 
   final previous = HttpOverrides.current;
-  // Keep Flutter's binding and widgets in the same zone. Only this final test
-  // section uses fixture HTTP, and no native channel or installer is mocked.
+  // Keep Flutter's binding and widgets in the same zone. Use fixture HTTP for
+  // this test only, with the real native channel and installer.
   HttpOverrides.global = _Network((requested) {
-    if (requested ==
-        Uri.https(
-          'api.github.com',
-          '/repos/Skyspeedy/Fossdrop/releases/latest',
-        )) {
+    if (requested == _latest) {
       return _Response(Stream.value(metadata), metadata.length);
     }
     if (requested == url) {
@@ -163,7 +173,7 @@ Future<void> verifyAndroidInstaller(
       leaving(dialog: true),
     ]);
     // Never remove the FileProvider backing file while Android is reading it.
-    expect(await channel.invokeMethod<bool>('cleanup'), isFalse);
+    expect(await _channel.invokeMethod<bool>('cleanup'), isFalse);
     expect(await apk.exists(), isTrue);
     expect(downloads, 2, reason: 'Open installer must reuse the verified APK');
     await android('updater-installer-cancel');
@@ -175,7 +185,7 @@ Future<void> verifyAndroidInstaller(
       find.text('Installer closed. The downloaded APK has been removed.'),
       findsOneWidget,
     );
-    final after = (await channel.invokeMapMethod<String, Object>('info'))!;
+    final after = (await _channel.invokeMapMethod<String, Object>('info'))!;
     expect(
       after['version'],
       installed['version'],
@@ -188,6 +198,124 @@ Future<void> verifyAndroidInstaller(
   } finally {
     HttpOverrides.global = previous;
     if (await fixture.exists()) await fixture.delete();
+  }
+}
+
+Future<void> verifyAndroidDeltas(Future<void> Function(String) android) async {
+  final installed = (await _channel.invokeMapMethod<String, Object>('info'))!;
+  final source = File(installed['sourcePath'] as String);
+  final cache = (await _updateFile(_installerSha)).parent;
+  final prefix = '${cache.parent.path}/delta-fixture';
+  final metadata = File('$prefix.json');
+  final patch = File('$prefix.fdpatch');
+  final target = File('$prefix.apk');
+  await android('updater-delta');
+  final updates = AndroidUpdates();
+  final requests = <String>[];
+  var corrupt = false;
+
+  Stream<List<int>> patchBytes() async* {
+    var first = true;
+    await for (final block in patch.openRead()) {
+      if (first && corrupt) block[0] ^= 1;
+      first = false;
+      yield block;
+    }
+  }
+
+  final previous = HttpOverrides.current;
+  HttpOverrides.global = _Network((uri) {
+    if (uri == _latest) {
+      return _Response(metadata.openRead(), metadata.lengthSync());
+    }
+    final name = uri.pathSegments.last;
+    requests.add(name);
+    if (name.endsWith('.fdpatch')) {
+      return _Response(patchBytes(), patch.lengthSync());
+    }
+    if (name == 'fossdrop-android-$_version-x86_64.apk') {
+      return _Response(target.openRead(), target.lengthSync());
+    }
+    throw StateError('Unexpected Android update asset: $uri');
+  });
+  try {
+    final release = (await updates.check())!;
+    expect(release.version, _version);
+    expect(
+      release.splits.keys,
+      unorderedEquals(['arm64-v8a', 'armeabi-v7a', 'x86_64']),
+    );
+    expect(release.abi, 'x86_64');
+    expect(release.size, await target.length());
+    expect(release.full.size, greaterThan(release.size));
+    final delta = release.patch!;
+    expect(delta.size, lessThan(release.size));
+    expect(delta.size, await patch.length());
+    final apk = await _updateFile(release.sha);
+    final signedHash = (await sha256.bind(target.openRead()).first).toString();
+    expect(release.sha, signedHash);
+    Future<void> verifiedOutput() async {
+      expect(await updates.exists(release), isTrue);
+      expect(await FileSystemEntity.identical(source.path, apk.path), isFalse);
+      expect((await sha256.bind(apk.openRead()).first).toString(), signedHash);
+      expect(cache.listSync().map((f) => f.path), [apk.path]);
+    }
+
+    await updates.download(release, (_) {});
+    expect(requests, [delta.name]);
+    await verifiedOutput();
+    debugPrint(
+      'Android delta: installed APK → signed x86_64 SHA-256 matched; '
+      'patch ${delta.size}, ABI ${release.size}, universal ${release.full.size} bytes',
+    );
+
+    // The signed release is genuine but the installed test app uses the runner
+    // debug key. Even a byte-perfect reconstruction must be rejected here.
+    await expectLater(
+      updates.install(release),
+      throwsA(
+        isA<PlatformException>().having(
+          (error) => error.code,
+          'code',
+          'identity',
+        ),
+      ),
+    );
+    expect(cache.listSync(), isEmpty);
+    debugPrint(
+      'Android delta: native checks rejected the different signing key',
+    );
+
+    requests.clear();
+    corrupt = true;
+    await updates.download(release, (_) {});
+    expect(requests, [delta.name, release.apk.name]);
+    await verifiedOutput();
+    debugPrint(
+      'Android delta: corrupt patch fell back to the exact complete x86_64 APK',
+    );
+
+    requests.clear();
+    corrupt = false;
+    final token = UpdateCancellation();
+    await expectLater(
+      updates.download(release, (_) => token.cancel(), cancellation: token),
+      throwsA(isA<UpdateCancelled>()),
+    );
+    expect(requests, [delta.name]);
+    expect(cache.listSync(), isEmpty);
+    expect(
+      (await sha256.bind(source.openRead()).first).toString(),
+      release.sourceSha,
+    );
+    debugPrint(
+      'Android delta: cancellation cleared staging without fallback; installed APK unchanged',
+    );
+  } finally {
+    HttpOverrides.global = previous;
+    for (final file in [metadata, patch, target]) {
+      if (await file.exists()) await file.delete();
+    }
   }
 }
 
