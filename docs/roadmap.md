@@ -96,6 +96,11 @@ synthetic camera frames do not count as real phones.
   exercises the foreground service, notifications and a share intent. Closed
   here means the UI is away, or the desktop window is in the tray; physical
   Android lock screen, battery policy and share-sheet behaviour are **UNVERIFIED**.
+- [x] Add an Android `ACTION_SEND` image-and-caption scenario using the
+  existing DocumentsUI grant. Check that the image is selected, wait for a
+  device choice and compare the received PNG to the original. Local checks
+  passed the URI and fixture hash with mocked ADB and verified all 73 bytes via
+  native loopback. AOSP result pending; physical phones **UNVERIFIED**.
 - [x] Implement built-in browsing, folder search, sorting, details, preview,
   multi-select and sharing. Add a **Files** shortcut below **Send** on Android
   and cover both entry points in [AOSP integration CI][files].

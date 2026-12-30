@@ -9,6 +9,7 @@ import socket
 import subprocess
 import tempfile
 import time
+from urllib.parse import quote
 import xml.etree.ElementTree as ET
 
 import android_update_assets
@@ -166,6 +167,16 @@ def check(stage):
         adb('shell', 'am', 'start', '-W', '--activity-single-top', '-n',
             PACKAGE + '/.MainActivity', '-a', 'android.intent.action.SEND',
             '-t', 'text/plain', '--es', 'android.intent.extra.TEXT', 'android-shared-text')
+    elif stage == 'share-image':
+        # Reuse the tree granted by DocumentsUI. A caption must not replace the
+        # stream or cause a second, automatic transfer.
+        tree = 'primary:' + FIXTURE
+        uri = ('content://com.android.externalstorage.documents/tree/' + quote(tree, safe='')
+               + '/document/' + quote(tree + '/thumbnail.png', safe=''))
+        adb('shell', 'am', 'start', '-W', '--activity-single-top', '-n',
+            PACKAGE + '/.MainActivity', '-a', 'android.intent.action.SEND',
+            '-t', 'image/png', '--eu', 'android.intent.extra.STREAM', uri,
+            '--es', 'android.intent.extra.TEXT', 'image-caption')
     elif stage == 'photo':
         deadline = time.monotonic() + 15
         while True:
@@ -295,7 +306,7 @@ def exercise(server, log):
                            'integration_test/sharing_test.dart'], stdout=log, stderr=subprocess.STDOUT) as test:
         updater_pid = None
         try:
-            for stage in ('share', 'photo', 'pick', 'folder', 'home', 'offer', 'received', 'disabled',
+            for stage in ('share', 'photo', 'pick', 'folder', 'share-image', 'home', 'offer', 'received', 'disabled',
                           'updater-fixture', 'updater-settings-denied', 'updater-settings-granted',
                           'updater-installer-open', 'updater-installer-cancel', 'updater-delta'):
                 print(f'Waiting for Android stage: {stage}', flush=True)

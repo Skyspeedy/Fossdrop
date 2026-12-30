@@ -518,6 +518,34 @@ void main() {
       await until(() => session.sharing != null, 'select document from Recent');
       expect(await session.sharing!.readText(), fixtureText);
       session.select(null);
+      await tester.pumpAndSettle();
+
+      await android('share-image');
+      await until(() => session.sharing != null, 'Android shared image');
+      final attachment = session.sharing!;
+      expect(attachment.kind, ContentKind.image);
+      expect(attachment.name, 'thumbnail.png');
+      final original = await File(attachment.path).readAsBytes();
+      expect(
+        sha256.convert(original).toString(),
+        '97a3a410c9bca540512251c37ce63982edccbed54c6f2e1d06ec717b9f753e29',
+      );
+      expect(session.transfers, isEmpty);
+      await tapVisible(send);
+      final imageOffer = await event('offer');
+      expect(imageOffer[3], attachment.name);
+      peer.call(['reply', imageOffer[1], 'yes']);
+      final imageReceipt = await event('received');
+      expect(
+        await File(imageReceipt[3]).readAsBytes(),
+        orderedEquals(original),
+      );
+      await until(() => session.transfers.isEmpty, 'finish shared image');
+      expect(session.sharing, isNull);
+      debugPrint(
+        'Android verified ACTION_SEND image over caption, manual peer choice and exact received bytes',
+      );
+
       await browseFiles();
       await until(() => folder.evaluate().isNotEmpty, 'return to locations');
       expect(folder, findsOneWidget);
