@@ -130,17 +130,18 @@ synthetic camera frames do not count as real phones.
   dialog. [Download the Android artifact][m2finalapk] and extract
   `app-debug.apk`. See [install notes](../README.md#051-test-builds) before
   replacing a previously installed debug build.
-- [ ] Android picker refinements: system photo picker, a Recent tab across
-  accessible locations, and inline image thumbnails. CI evidence pending;
-  physical-phone behaviour is **UNVERIFIED**.
+- [x] Android picker refinements: system photo picker, a Recent tab across
+  accessible locations, and inline image thumbnails. [AOSP CI][signer-ci]
+  opened the system photo picker, checked recent picks after removing a grant,
+  and verified an inline thumbnail. Physical-phone behaviour is **UNVERIFIED**.
 - [ ] Add optional ongoing-notification and battery controls for Android
   background receiving. Physical-phone behaviour is **UNVERIFIED**.
 - [x] Accept shared text from paired devices by default, with a persistent
   opt-out. Local native integration passed default acceptance, opt-out, invalid
   text rejection and continued prompts for ordinary `.txt` files. All eight
   native tests passed with `FOSSDROP_SLOW=1`, including the two-minute expiry.
-   [Linux and Windows integration][text-ci] verified default acceptance and
-   preference persistence. Android AOSP integration is pending.
+  [Linux and Windows integration][text-ci] and [Android AOSP][signer-ci]
+  verified default acceptance and preference persistence.
   Physical-phone behaviour is **UNVERIFIED**.
 - [x] Create the persistent Android signing key and configure both GitHub Actions
   secrets. See [backup and restore](android-releases.md). Gitleaks found no
@@ -161,7 +162,11 @@ synthetic camera frames do not count as real phones.
   tooling issues. [After those fixes][text-ci], Linux, Windows and native CI
   passed. Android built a release APK but stopped at signer validation. The
   certificate check now handles Build Tools 37's signer output and still
-  requires exactly one signer with the pinned SHA-256 fingerprint.
+  requires exactly one signer with the pinned SHA-256 fingerprint. [CI][signer-ci]
+  validated both release APKs. AOSP completed background receipt, but the test
+  could not find the received file below the viewport and stopped before the
+  signed upgrade. The test now scrolls to the inbox and keeps the debug APK
+  installed until the upgrade script explicitly removes it.
   Public release and physical-phone checks are **UNVERIFIED**. Publishing
   requires owner approval.
 - [ ] Run the M2 physical-phone checklist. **UNVERIFIED**.
@@ -187,6 +192,13 @@ synthetic camera frames do not count as real phones.
 5. Open **Appearance** next to **Send**. Try Light and Dark with a different
    colour theme, check the Files screen and a receive prompt, then restart to
    check both choices persisted. Switch to System and change Android's theme.
+6. Turn on **Background receiving** and confirm the ongoing notification is
+   visible. Under **Ongoing notification**, disable its category if the phone
+   allows it and verify an incoming-file alert still arrives. Re-enable the
+   ongoing category. Open **Unrestricted battery** and check that both declining
+   and granting the exemption leave the receiver usable.
+7. Once a stable release is approved and available, follow the [update test
+   steps](android-releases.md#release-procedure-requires-owner-approval) on a phone.
 
 ## M3: Shared transfer format
 
@@ -261,3 +273,4 @@ repository yet; locate it before choosing the format or migration strategy.
 [updates-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52486153830/attempts/2
 [chooser-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52546188824
 [text-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52634544621
+[signer-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52645355255

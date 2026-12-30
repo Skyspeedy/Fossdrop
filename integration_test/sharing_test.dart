@@ -719,7 +719,21 @@ void main() {
       );
       offscreen = false;
       await tester.pumpAndSettle();
-      expect(find.text('auto.bin'), findsOneWidget);
+      final received = find
+          .descendant(
+            of: find.ancestor(
+              of: find.text('Recently received'),
+              matching: find.byType(Panel),
+            ),
+            matching: find.text('auto.bin'),
+          )
+          .hitTestable();
+      await tester.dragUntilVisible(
+        received,
+        find.byType(ListView),
+        const Offset(0, -160),
+      );
+      expect(received, findsOneWidget);
     } else {
       session.background.didChangeAppLifecycleState(AppLifecycleState.resumed);
     }
