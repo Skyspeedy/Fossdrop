@@ -129,6 +129,71 @@ the update page cancels the pending update unless Android still owns that URI.
 
 Physical-phone checks for these additions are **UNVERIFIED**.
 
+## Verified updater build 1118 — CI only
+
+All four jobs passed in [CI run 59][updater-ci] for `dc3dff8` on 30 December
+2026. [Download the signed `android-59` artifact][updater-apk] (GitHub sign-in
+required; expires 13 January 2027). This is **not a published release**; the
+public v0.5.1 release still contains build 1112.
+
+Measured asset sizes, in bytes (1 MiB = 1,048,576 bytes):
+
+| Target APK | Complete APK | MiB | Patch from universal 1112 | Patch from universal 1117 |
+| --- | ---: | ---: | ---: | ---: |
+| Universal | 78,657,095 | 75.01 | 9,492,699 | 17,445 |
+| ARM64 (`arm64-v8a`) | 28,013,056 | 26.72 | 3,738,636 | 14,766 |
+| ARMv7 (`armeabi-v7a`) | 23,293,042 | 22.21 | 4,030,194 | 14,629 |
+| x86-64 (`x86_64`) | 29,798,907 | 28.42 | 3,773,199 | 14,834 |
+
+The artifact’s `download-sizes.json` has each APK/patch SHA-256 and the exact
+source and target hashes. The 1117 baseline is the same source with the previous
+CI version code, so its tiny patches are **not typical release savings**.
+Build 1112 cannot apply these patches itself; it needs one complete update to
+obtain the new updater. Do not open or install `.fdpatch` files manually.
+
+APK SHA-256 values:
+
+- Universal `fossdrop-android-1118.apk`:
+  `a08575c8c03ee4f71d0a6ac52b7576ce3c3bb029bf881065139d3904b71d939f`
+- `fossdrop-android-1118-arm64-v8a.apk`:
+  `7ecc7e938c4b622cf86635a2cfda4f33f9ceb0ed264dfbc294e4bb9e5d09420f`
+- `fossdrop-android-1118-armeabi-v7a.apk`:
+  `6e4fd4ea8df638b10b165899c4719a24e8b98ae069914c962dcac0fd888c584a`
+- `fossdrop-android-1118-x86_64.apk`:
+  `192bd884f88688d12105a2db373ac184e3602d66dd8374984bd30312969e507f`
+
+Verification evidence:
+
+- Flutter analysis/unit tests, Python producer/report tests, native transport
+  and Android/Linux/Windows sharing integration all passed. The import warning
+  from the first CI attempt was fixed without disabling any checks.
+- CI verified all APKs with the existing pinned signing certificate, package
+  `org.fossdrop.fossdrop`, version `0.5.1`, code `1118`, and the intended native
+  ABIs. No ABI version-code offsets are added.
+- The production Dart decoder reconstructed and checked all eight patch outputs
+  against the signed universal/ABI APK hashes. Unit tests passed corrupt,
+  missing, digest-mismatched, wrong-base and wrong-output fallback, plus no
+  fallback after cancellation and partial-file cleanup.
+- AOSP API 35 passed native cache cleanup and invalid-APK rejection, cleanup on
+  package replacement **before reopening**, and cold-launch cleanup. The signed
+  universal 1117 → x86_64 1118 → universal 1118 upgrade preserved Dark mode and
+  `firstInstallTime`.
+- The downloaded artifact ZIP matched GitHub’s SHA-256 digest:
+  `4b1399e2adc940f6558001ea6165c856397a894038c6db1775e51905e7eb1b62`.
+  Independent local checks matched all 12 APK/patch sizes and hashes, confirmed
+  all four APK package/version/ABI contents, and verified each APK signature
+  against the unchanged certificate using Google's Android `apksig` verifier.
+
+For a phone test, extract the artifact and install the matching standalone APK,
+or the universal APK if unsure. A persistent-key installation can be upgraded
+in place; a disposable-key debug build still requires the migration warning in
+the README. Verify existing settings/files survived, then use the
+[new updater checklist](#new-updater-verification-checklist) for cancellation,
+cleanup and a later approved update. There is no newer public release to apply
+from build 1118 yet. Actual Android installer cancellation, the unknown-source
+permission round trip for this build, and physical-phone results are
+**UNVERIFIED**; the passing emulator checks do not replace them.
+
 ## Published v0.5.1 — Android build 1112
 
 Published on 30 December 2026 with owner approval. The [public release][release]
@@ -160,3 +225,5 @@ remain outstanding.
 [release-apk]: https://github.com/Skyspeedy/Fossdrop/releases/download/v0.5.1/fossdrop-android-1112.apk
 [release-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52662576162
 [update-baseline]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52653289123/artifacts/18200163488
+[updater-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52746506206
+[updater-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52746506206/artifacts/18240606934

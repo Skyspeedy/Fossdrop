@@ -73,6 +73,8 @@ successful replacement and the next cold launch. The APK is retained while the
 installer is using it or while you enable **Allow from this source**.
 The published build 1112 predates these additions; their physical-phone
 behaviour is **UNVERIFIED**. No new release is published automatically.
+The [verified CI build 1118 record](docs/android-releases.md#verified-updater-build-1118--ci-only)
+links the signed test APKs and lists the measured full/ABI/patch download sizes.
 
 ### Appearance
 

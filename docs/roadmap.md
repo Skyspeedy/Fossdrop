@@ -180,13 +180,23 @@ synthetic camera frames do not count as real phones.
   fixtures and two Python producer/report tests pass locally (Android channel
   calls stubbed). A 17,232-byte patch reconstructed the saved signed 1112 APK
   from 1110 with the exact target hash; this small baseline change is not a
-  forecast of future savings. Full Flutter CI/AOSP checks are pending. See
+  forecast of future savings. Full Flutter CI/AOSP checks passed on
+  [`dc3dff8`][updater-ci]; see
   [format, release procedure and tests](android-releases.md#abi-apks-patches-and-cleanup).
   This scope is app updates only; M3/M4 transfer-delta work is not started.
-  The first CI run passed native transport tests but stopped on a redundant
-  test import; that import is narrowed without changing test coverage. The
-  generated Gradle host also keeps its universal-only NDK ABI filter out of
-  split builds, as required by AGP/Flutter's split configuration.
+- [x] Verify updater build 1118 in [all four CI jobs][updater-ci]. AOSP passed
+  native update-cache cleanup and invalid-APK rejection, package-replaced cleanup
+  before reopening, cold-launch cleanup, and universal 1117 → x86_64 1118 →
+  universal 1118 installation with saved Dark mode and first-install time intact.
+  The production Dart decoder reconstructed all eight patch outputs against the
+  four signed full/ABI APKs from the public 1112 and CI 1117 baselines.
+  Corrupt/missing/wrong-output patch
+  fallback and cancellation passed the Dart tests. [Download the signed APK
+  artifact][updater-apk] (expires 13 January 2027); measured APK/patch sizes and
+  checksums are in [the build record](android-releases.md#verified-updater-build-1118--ci-only).
+  No new release is published. Android's actual installer cancellation and
+  unknown-source-settings round trip for these changes, along with all new
+  physical-phone paths, remain **UNVERIFIED**.
 - [ ] Verify the new updater cleanup, ABI selection and patch/fallback paths on
   physical phones using the [new updater checklist](android-releases.md#new-updater-verification-checklist).
   **UNVERIFIED**. The owner’s existing-updater confirmation does not cover them.
@@ -297,3 +307,5 @@ repository yet; locate it before choosing the format or migration strategy.
 [m2signedapk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52653289123/artifacts/18200163488
 [release]: https://github.com/Skyspeedy/Fossdrop/releases/tag/v0.5.1
 [release-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52662576162
+[updater-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52746506206
+[updater-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52746506206/artifacts/18240606934
