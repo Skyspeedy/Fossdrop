@@ -102,6 +102,11 @@ synthetic camera frames do not count as real phones.
   Physical-phone behaviour is **UNVERIFIED**.
 - [x] [M1 AOSP CI][m1] verified favourites and recents after reopening the
   built-in picker. Physical-phone behaviour is **UNVERIFIED**.
+- [x] Add Android integration coverage for document details, temporary preview
+  cleanup and selecting files across two case-insensitive searches. The test
+  chooses a paired device, accepts both offers and compares the received bytes.
+  The local native loopback check passed for both ordinary text files (10 and
+  1 bytes). AOSP UI verification pending; physical phones **UNVERIFIED**.
 - [x] Offer **Internal storage** on Android 11+ with optional all-files access,
   alongside individual folder grants. AOSP integration exercises direct listing,
   preview and selection after removing a grant. The settings UI and physical

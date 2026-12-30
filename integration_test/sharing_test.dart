@@ -472,6 +472,7 @@ void main() {
       );
       expect(session.sharing!.name, fixtureName);
       expect(await session.sharing!.readText(), fixtureText);
+      final staged = File(session.sharing!.path).parent;
       session.select(null);
 
       await browseFiles(shortcut: true);
@@ -625,6 +626,97 @@ void main() {
       await exerciseEdits(grants!.single['uri'] as String, null);
       await tester.pageBack();
       await until(() => folder.evaluate().isNotEmpty, 'back to locations');
+
+      // Use the picker itself to stage a batch, including a selection hidden
+      // by the current search. Both ordinary .txt files still require offers.
+      await tapVisible(folder);
+      await until(
+        () => find.text('SortFixtures').evaluate().isNotEmpty,
+        'reopen granted tree',
+      );
+      await tapVisible(find.text('SortFixtures'));
+      await until(
+        () => find.text('alpha.txt').evaluate().isNotEmpty,
+        'open batch folder',
+      );
+      await fileMenu('alpha.txt');
+      await tester.pumpAndSettle();
+      await tapVisible(find.text('Details'));
+      await tester.pumpAndSettle();
+      expect(find.text('Size: 10 B'), findsOneWidget);
+      expect(
+        find.text('Location: 000FossDropFixture / SortFixtures'),
+        findsOneWidget,
+      );
+      await tapVisible(find.text('Close'));
+      await tester.pumpAndSettle();
+
+      Set<String> stagedPaths() => staged.listSync().map((f) => f.path).toSet();
+      final beforePreview = stagedPaths();
+      await tester.longPress(find.text('alpha.txt').hitTestable());
+      await until(
+        () => find.byType(SelectableText).evaluate().isNotEmpty,
+        'granted preview',
+      );
+      expect(
+        tester.widget<SelectableText>(find.byType(SelectableText)).data,
+        '10 bytes!!',
+      );
+      final preview = stagedPaths().difference(beforePreview).single;
+      expect(await File(preview).readAsString(), '10 bytes!!');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Close').hitTestable());
+      await tester.pumpAndSettle();
+      expect(
+        stagedPaths(),
+        beforePreview,
+        reason: 'Only the temporary preview should be removed',
+      );
+
+      await tapVisible(find.byTooltip('Select multiple files'));
+      for (final (query, match, hidden) in [
+        ('ZUL', 'zulu.txt', 'alpha.txt'),
+        ('PhA', 'alpha.txt', 'zulu.txt'),
+      ]) {
+        await tester.enterText(find.byType(TextField), query);
+        await tester.pumpAndSettle();
+        expect(find.text(hidden), findsNothing);
+        expect(find.text('middle.txt'), findsNothing);
+        await tapVisible(find.text(match));
+        await tester.pumpAndSettle();
+      }
+      await tapVisible(find.text('Share 2 selected'));
+      await until(
+        () => session.sharingBatch.length == 2,
+        'stage filtered batch',
+      );
+      expect(session.transfers, isEmpty, reason: 'Wait for a device choice');
+      expect(session.sharingBatch.map((s) => s.name), [
+        'alpha.txt',
+        'zulu.txt',
+      ]);
+      await tester.pumpAndSettle();
+      await tapVisible(find.text('Send 2'));
+      for (final (name, content) in [
+        ('alpha.txt', '10 bytes!!'),
+        ('zulu.txt', 'z'),
+      ]) {
+        final offer = await event('offer');
+        expect(offer[3], name);
+        peer.call(['reply', offer[1], 'yes']);
+        final receipt = await event('received');
+        expect(receipt[2], name);
+        expect(await File(receipt[3]).readAsBytes(), utf8.encode(content));
+      }
+      await until(
+        () => session.transfers.isEmpty && session.pendingBatchCount == 0,
+        'send filtered batch',
+      );
+      debugPrint(
+        'Android verified document details, preview cleanup, filtered multi-select and both received files',
+      );
+      await browseFiles(shortcut: true);
+      expect(folder, findsOneWidget);
       await tapVisible(find.byTooltip('Remove folder access'));
       await until(() => folder.evaluate().isEmpty, 'remove folder grant');
       await tapVisible(find.text('Recent'));
