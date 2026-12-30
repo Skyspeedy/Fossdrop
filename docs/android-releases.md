@@ -129,6 +129,18 @@ the update page cancels the pending update unless Android still owns that URI.
 
 Physical-phone checks for these additions are **UNVERIFIED**.
 
+Additional AOSP installer-return coverage is being verified in CI.
+`integration_test/android_updates.dart` drives the real update page and native
+APK checks with a newer, same-runner-debug-key APK and fixture HTTP responses.
+The host driver uses Android Settings to decline, then grant unknown-source
+permission; it observes the real installer's **Update** button but only taps
+**Cancel**. Assertions cover APK retention for **Open installer**, no second
+download during that handoff, refusal to clean an active installer URI, cache
+removal on cancel, and an unchanged installed version. The fixture is never
+published, production signing/download/install code is unchanged, and no root
+or additional app permissions are used. This coverage is **pending** until its
+CI/emulator run passes; it is not physical-phone evidence.
+
 ## Verified updater build 1118 — CI only
 
 All four jobs passed in [CI run 59][updater-ci] for `dc3dff8` on 30 December

@@ -69,6 +69,7 @@ jobs:
       - run: flutter analyze --no-pub
       - run: flutter test --no-pub
       - run: python test/apk_patch_test.py
+      - run: python test/android_updater_driver_test.py
       - name: Linux development packages
         if: matrix.target == 'linux'
         run: |
@@ -126,6 +127,13 @@ jobs:
             unzip -Z1 "${{ matrix.output }}" | grep -Fx "lib/$abi/libfossdrop_core.so"
           done
           cp "${{ matrix.output }}" "$RUNNER_TEMP/fossdrop-normal-debug.apk"
+      - name: Build a newer debug APK fixture for Android installer-return tests
+        if: matrix.target == 'android'
+        run: |
+          # Test-only fixture, same runner debug key; never distributed as release.
+          flutter build apk --debug --no-pub --build-number "$((1000 + 2 * GITHUB_RUN_NUMBER))"
+          cp build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/fossdrop-installer-fixture.apk"
+          cp "$RUNNER_TEMP/fossdrop-normal-debug.apk" build/app/outputs/flutter-apk/app-debug.apk
       - name: Build Windows application
         if: matrix.target == 'windows'
         run: |

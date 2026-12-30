@@ -20,6 +20,8 @@ import 'package:fossdrop/optical.dart';
 import 'package:fossdrop/optical_view.dart';
 import 'package:fossdrop/session.dart';
 
+import 'android_updates.dart';
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -778,6 +780,7 @@ void main() {
     session.remove(session.peers[route.pin]!);
     await event('removed');
     await session.settingsSaved;
+    if (emulator) await verifyAndroidInstaller(tester, android);
     await tester.pumpWidget(const SizedBox.shrink());
     debugPrint('Native session: verified background receipt and peer removal');
   });

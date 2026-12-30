@@ -1,6 +1,8 @@
 """Drive a fresh AOSP CI emulator during the Flutter integration test."""
 import base64
+import hashlib
 import os
+from pathlib import Path
 import re
 import socket
 import subprocess
@@ -16,6 +18,10 @@ FIXTURE = '000FossDropFixture'
 FILENAME = 'selection.txt'
 DOCUMENTS = f'/sdcard/{FIXTURE}'
 FONT = 'font_weight_adjustment'
+
+
+def installer_fixture():
+    return Path(os.environ['RUNNER_TEMP']) / 'fossdrop-installer-fixture.apk'
 
 
 def adb(*args):
@@ -150,16 +156,77 @@ def check(stage):
         adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.MainActivity')
     elif stage == 'disabled':
         notifications({3})
+    elif stage == 'updater-fixture':
+        # Write directly into the debug app sandbox; no shared-storage grant or
+        # root is needed to make this APK readable to the production updater.
+        with installer_fixture().open('rb') as stream:
+            subprocess.run(['adb', 'shell', '-T',
+                            f"run-as {PACKAGE} sh -c 'cat > cache/installer-fixture.apk'"],
+                           stdin=stream, check=True, timeout=60)
+    elif stage in ('updater-settings-denied', 'updater-settings-granted'):
+        toggle = updater_node('settings', checked=False)
+        if stage == 'updater-settings-granted':
+            tap_node(toggle)
+            updater_node('settings', checked=True)
+        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+        print(f'Android updater Settings round trip: {stage}', flush=True)
+    elif stage == 'updater-installer-open':
+        updater_node('installer', label='Update')
+        updater_node('installer', label='Cancel')
+        print('Android updater opened the actual package installer', flush=True)
+    elif stage == 'updater-installer-cancel':
+        tap_node(updater_node('installer', label='Cancel'))
+        print('Android updater: cancelled the package installer without confirming an update', flush=True)
+    else:
+        raise ValueError(f'Unexpected Android integration stage: {stage}')
+
+
+def updater_node(screen, *, checked=None, label=None):
+    """Only interact with the real Settings switch or installer Cancel button."""
+    deadline = time.monotonic() + 20
+    path = '/sdcard/fossdrop-updater-ui.xml'
+    seen = []
+    while time.monotonic() < deadline:
+        if 'dumped to:' in adb('shell', 'uiautomator', 'dump', path):
+            root = ET.fromstring(adb('shell', 'cat', path))
+            nodes = [node for node in root.iter('node') if node.get('enabled') == 'true'
+                     and (node.get('package') == 'com.android.settings' if screen == 'settings'
+                          else node.get('package', '').endswith('.packageinstaller'))]
+            seen = [node.get('text') or node.get('resource-id') for node in nodes]
+            for node in nodes:
+                if screen == 'settings':
+                    if (node.get('checkable') == 'true'
+                            and node.get('checked') == str(checked).lower()):
+                        return node
+                elif node.get('text', '').casefold() == label.casefold():
+                    return node
+        time.sleep(0.25)
+    raise AssertionError(f'Updater {screen}: missing label={label}, checked={checked}; saw {seen}')
+
+
+def tap_node(node):
+    x1, y1, x2, y2 = map(int, re.findall(r'-?\d+', node.get('bounds', '')))
+    assert x1 < x2 and y1 < y2, node.attrib
+    adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
 
 
 def exercise(server, log):
     # Regenerate the debug plugin registrant after the signed release builds.
     # The upgrade check explicitly replaces the disposable-key installation.
+    fixture = installer_fixture()
+    with fixture.open('rb') as stream:
+        sha = hashlib.file_digest(stream, 'sha256').hexdigest()
+    version = 1000 + 2 * int(os.environ['GITHUB_RUN_NUMBER'])
     with subprocess.Popen(['flutter', 'test', '--no-uninstall', '--reporter', 'expanded',
                            '-d', os.environ['ANDROID_SERIAL'], '--dart-define=FOSSDROP_ADB_TEST=true',
+                           f'--dart-define=FOSSDROP_INSTALLER_VERSION={version}',
+                           f'--dart-define=FOSSDROP_INSTALLER_SIZE={fixture.stat().st_size}',
+                           f'--dart-define=FOSSDROP_INSTALLER_SHA={sha}',
                            'integration_test/sharing_test.dart'], stdout=log, stderr=subprocess.STDOUT) as test:
         try:
-            for stage in ('share', 'photo', 'pick', 'folder', 'home', 'offer', 'received', 'disabled'):
+            for stage in ('share', 'photo', 'pick', 'folder', 'home', 'offer', 'received', 'disabled',
+                          'updater-fixture', 'updater-settings-denied', 'updater-settings-granted',
+                          'updater-installer-open', 'updater-installer-cancel'):
                 print(f'Waiting for Android stage: {stage}', flush=True)
                 deadline = time.monotonic() + (360 if stage == 'share' else 120)
                 while True:
@@ -208,6 +275,7 @@ def run():
             # Changing this app op can restart the app. Set it before launching
             # Flutter, while the installed test package is still stopped.
             adb('shell', 'appops', 'set', '--uid', PACKAGE, 'MANAGE_EXTERNAL_STORAGE', 'allow')
+            adb('shell', 'appops', 'set', '--uid', PACKAGE, 'REQUEST_INSTALL_PACKAGES', 'deny')
             adb('shell', 'mkdir', '-p', DOCUMENTS + '/Target')
             adb('shell', f"printf 'FossDrop picker fixture\\n' > {DOCUMENTS}/{FILENAME}")
             # A small valid PNG; the test exercises the native decoder and Flutter row.
@@ -234,6 +302,9 @@ def run():
                     raise RuntimeError('Flutter DDS failed to start twice')
         finally:
             for args in [('reverse', '--remove', PORT),
+                         ('shell', 'rm', '-f', '/sdcard/fossdrop-updater-ui.xml'),
+                         ('shell', 'run-as', PACKAGE, 'rm', '-f', 'cache/installer-fixture.apk'),
+                         ('shell', 'appops', 'set', '--uid', PACKAGE, 'REQUEST_INSTALL_PACKAGES', 'default'),
                          ('shell', 'appops', 'set', '--uid', PACKAGE, 'MANAGE_EXTERNAL_STORAGE', 'default'),
                          ('shell', 'cmd', 'power', 'set-mode', '0'),
                          ('shell', 'cmd', 'battery', 'reset'),
