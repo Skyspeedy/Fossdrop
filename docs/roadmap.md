@@ -183,6 +183,10 @@ synthetic camera frames do not count as real phones.
   forecast of future savings. Full Flutter CI/AOSP checks are pending. See
   [format, release procedure and tests](android-releases.md#abi-apks-patches-and-cleanup).
   This scope is app updates only; M3/M4 transfer-delta work is not started.
+  The first CI run passed native transport tests but stopped on a redundant
+  test import; that import is narrowed without changing test coverage. The
+  generated Gradle host also keeps its universal-only NDK ABI filter out of
+  split builds, as required by AGP/Flutter's split configuration.
 - [ ] Verify the new updater cleanup, ABI selection and patch/fallback paths on
   physical phones using the [new updater checklist](android-releases.md#new-updater-verification-checklist).
   **UNVERIFIED**. The owner’s existing-updater confirmation does not cover them.

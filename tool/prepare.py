@@ -108,7 +108,11 @@ def android_host(host):
         }
     }
     defaultConfig {
-        ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        // AGP rejects ndk.abiFilters together with per-ABI APK splits. Flutter
+        // supplies the same three ABI split filters when split-per-abi is set.
+        if (project.findProperty("split-per-abi")?.toString()?.toBoolean() != true) {
+            ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        }
         externalNativeBuild {
             cmake { arguments += listOf("-DANDROID_STL=c++_shared") }
         }''')
