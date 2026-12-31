@@ -74,7 +74,7 @@ All APK variants use the existing signing key and the **same version code**.
 CI verifies package, version, certificate and native ABI contents. The AOSP
 upgrade test covers universal → newer ABI → same-version universal installation
 while retaining the saved appearance, first-install time, inbox text and
-pairing. See [the signed upgrade results](#signed-builds-1168-and-1170--ci-only).
+pairing. See [the signed upgrade results](#signed-build-1172--ci-only).
 
 Publish all desired assets unchanged from the same successful CI artifact, only
 with owner approval. Confirm GitHub exposes a `sha256:` digest for each APK and
@@ -230,6 +230,60 @@ patch fallback, cancellation and automatic cleanup also passed. The later
 signed-upgrade test stopped at the inbox preview, so this run has no signed
 Android artifact. Neither private patch represents public update savings.
 Physical phones remain **UNVERIFIED**.
+
+## Signed build 1172 — CI only
+
+[Run 86][export-ci] (`b1ab425`, 31 December 2026) passed all four jobs.
+[Download `android-86`][export-apk] with GitHub sign-in before **14 January
+2027, 03:57:02 UTC**. Extract the matching standalone APK or the universal
+`fossdrop-android-1172.apk`. Public v0.5.1 is still 1112. Physical phones
+**UNVERIFIED**.
+
+The [AOSP API 35 job][export-job] verified:
+
+- **Save a copy:** After background receipt under Battery Saver, cancelling
+  DocumentsUI wrote nothing and left the private `auto.bin` intact. Saving to
+  `000FossDropFixture/auto.bin` preserved all 300,007 bytes, including after
+  clearing the private inbox. The driver removed its test export afterwards.
+- **Notifications and Settings:** SystemUI Decline and Accept worked while
+  paused. The incoming alert survived disabling the ongoing category after
+  battery exemption denial. Restoring the category and granting the exemption
+  allowed a byte-verified receipt. System light → dark → light kept Ocean.
+- **Updates:** Permission denial/grant, APK reuse and both installer **Cancel**
+  checks passed. The private matching-key patch (14,448,297 bytes) rebuilt the
+  43,239,809-byte installer fixture without a complete download. A different
+  signer was rejected. Manual sizes, corrupt-patch fallback, cancellation,
+  interrupted-download cleanup and package-replacement cleanup all passed.
+- **Signed replacements:** Universal 1171 → x86_64 1172 → universal 1172 kept
+  `firstInstallTime`, Dark mode, Ocean and the complete `original.txt` preview.
+  After each replacement a new transfer used the original Linux peer pairing.
+
+Distributed sizes in bytes:
+
+| Target | Complete APK | Patch from universal 1112 | Patch from universal 1171 |
+| --- | ---: | ---: | ---: |
+| Universal | 78,657,091 | 9,492,742 | 17,438 |
+| ARM64 | 28,013,052 | 3,738,644 | 14,756 |
+| ARMv7 | 23,293,038 | 4,030,214 | 14,621 |
+| x86-64 | 29,798,903 | 3,773,225 | 14,831 |
+
+CI applied all eight patches and matched the signed APKs. Build 1112 cannot
+apply patches. The 1171 baseline used the same source as 1172.
+
+An independent download matched all 12 asset sizes and hashes, the APK native
+ABIs and GitHub's ZIP SHA-256
+`ba8afccb70fee43d3c160ee99e9142874432e1e60f10d7056462684ff72d11da`.
+Android `apksig` verified all four signatures against the pinned certificate.
+Universal APK SHA-256:
+`1ab0579e1499476d8cd666cc715244393c00599f759a6a4ded9445879d15847b`.
+
+A separate local test generated seven **private** patches using signed build
+1118: universal → all four targets and each standalone ABI → the same ABI.
+With local HTTP fixtures and stubbed Android calls, the Dart updater selected
+each exact patch and cancelled after writing 1,097,728 reconstructed bytes.
+Each cancellation emptied staging without fallback. Retrying the same release
+requested only the patch, matched the signed target's size and SHA-256, and
+left the source unchanged. These seven patches are outside the artifact.
 
 ## Signed builds 1168 and 1170 — CI only
 
@@ -455,3 +509,6 @@ remain outstanding.
 [png-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52888590607
 [png-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52888590607/job/163734806697
 [png-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52888590607/artifacts/18300026225
+[export-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52894478745
+[export-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52894478745/job/163754214065
+[export-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52894478745/artifacts/18301078251

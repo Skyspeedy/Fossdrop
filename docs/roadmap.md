@@ -105,11 +105,14 @@ synthetic camera frames do not count as real phones.
   the first selection sent nothing. The second waited for a peer choice,
   delivered all 25 UTF-8 bytes and left neither draft folder on disk.
   Physical phones **UNVERIFIED**.
-- [x] Exercise **Save a copy** on an incoming 300,007-byte file. The emulator
-  test cancels once, then saves through DocumentsUI and checks the bytes again
-  after clearing the private inbox. Fourteen local driver tests passed, including
-  refusal to save over a fixture or into the wrong folder. AOSP pending;
-  physical phones **UNVERIFIED**.
+- [x] [Run 86, `b1ab425`][export-ci] passed all four jobs. After background
+  receipt under Battery Saver, [AOSP][export-job] cancelled **Save a copy**
+  without writing or losing `auto.bin`. The second DocumentsUI attempt saved
+  all 300,007 bytes. Clearing the inbox deleted the private copy and preserved
+  every exported byte. All 14 driver tests passed, including wrong-folder and
+  existing-destination refusal. [Signed build 1172][export-apk] expires
+  14 January 2027 at 03:57:02 UTC. [Upgrade evidence and sizes](android-releases.md#signed-build-1172--ci-only).
+  Physical phones **UNVERIFIED**.
 - [x] Implement built-in browsing, folder search, sorting, details, preview,
   multi-select and sharing. Add a **Files** shortcut below **Send** on Android
   and cover both entry points in [AOSP integration CI][files].
@@ -335,6 +338,12 @@ synthetic camera frames do not count as real phones.
   each exact base selected only its matching patch and reproduced the target
   bytes. An ARMv7 base with ARM64 preferred requested only the complete ARM64
   APK. Physical phones **UNVERIFIED**.
+- [x] Independently verify all four signed [build 1172 APKs][export-apk] and
+  all 12 asset hashes. With seven local 1118 → 1172 test patches, cancelling
+  during reconstruction cleared 1,097,728 bytes of partial output each time
+  without fallback. Retrying each patch matched the signed target and left
+  the base intact. [Setup and hashes](android-releases.md#signed-build-1172--ci-only).
+  Android calls were stubbed; physical phones **UNVERIFIED**.
 - [ ] Verify the new updater cleanup, ABI selection and patch/fallback paths on
   physical phones using the [new updater checklist](android-releases.md#new-updater-verification-checklist).
   **UNVERIFIED**. The owner’s existing-updater confirmation does not cover them.
@@ -369,6 +378,9 @@ synthetic camera frames do not count as real phones.
 7. Install signed build 1110, then use the app to update to public build 1112.
    Follow the [update test steps](android-releases.md#published-v051--android-build-1112)
    on a phone and verify saved app data. Do not start with a newer build.
+8. With only disposable test receipts in the inbox, cancel **Save a copy** and
+   check that the original is still available. Save to a new file, clear the
+   private inbox and compare the saved file's SHA-256 with the sender's.
 
 ## M3: Shared transfer format
 
@@ -480,3 +492,6 @@ repository yet; locate it before choosing the format or migration strategy.
 [png-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52888590607
 [png-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52888590607/job/163734806697
 [png-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52888590607/artifacts/18300026225
+[export-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52894478745
+[export-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52894478745/job/163754214065
+[export-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52894478745/artifacts/18301078251
