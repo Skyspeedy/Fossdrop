@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tool'))
 import android_background_test as driver
 import android_storage_test as storage
+import android_update_test as upgrade
 
 
 class UpdaterDriver(unittest.TestCase):
@@ -137,6 +138,20 @@ class UpdaterDriver(unittest.TestCase):
             driver.check('updater-installer-cancel')
             taps = [c.args for c in calls.call_args_list if c.args[:3] == ('shell', 'input', 'tap')]
             self.assertEqual(taps, [('shell', 'input', 'tap', '60', '40')])
+
+    def test_retained_preview_requires_the_complete_original_text(self):
+        def preview(*labels):
+            return upgrade.retained_preview([ET.Element('node', {'content-desc': label}) for label in labels])
+
+        actions = ['Close', 'Copy text']
+        self.assertTrue(preview(*actions, 'original.txt', upgrade.RETAINED))
+        self.assertTrue(preview(*actions, 'original.txt\n' + upgrade.RETAINED))
+        self.assertTrue(preview(*actions, upgrade.RETAINED + ', original.txt'))
+        self.assertFalse(preview('original.txt', upgrade.RETAINED))
+        self.assertFalse(preview(*actions, 'other.txt', upgrade.RETAINED))
+        for wrong in (upgrade.RETAINED[:-1], upgrade.RETAINED + '\nextra', '25 B · Preview'):
+            self.assertFalse(preview(*actions, 'original.txt', wrong))
+            self.assertFalse(preview(*actions, 'original.txt\n' + wrong))
 
     def test_invalid_bounds_and_unknown_stages_fail_without_adb(self):
         with patch.object(driver, 'adb') as adb:

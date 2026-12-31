@@ -38,11 +38,15 @@ def screen():
     return [node for node in root.iter('node') if node.get('package') == PACKAGE]
 
 
+def scroll_down():
+    width, height = map(int, re.findall(r'(\d+)x(\d+)', adb('shell', 'wm', 'size'))[-1])
+    x = str(width // 2)
+    adb('shell', 'input', 'swipe', x, str(height * 4 // 5), x, str(height // 3), '400')
+
+
 def find_node(label, *, attribute=None, selected=None, by_line=False, scroll=False):
     deadline = time.monotonic() + 25
     attributes = (attribute,) if attribute else ('text', 'content-desc')
-    if scroll:
-        width, height = map(int, re.findall(r'(\d+)x(\d+)', adb('shell', 'wm', 'size'))[-1])
     while time.monotonic() < deadline:
         nodes = screen()
         for node in nodes:
@@ -51,8 +55,7 @@ def find_node(label, *, attribute=None, selected=None, by_line=False, scroll=Fal
                     and (selected is None or node.get('selected') == str(selected).lower())):
                 return node
         if scroll and nodes:
-            x = str(width // 2)
-            adb('shell', 'input', 'swipe', x, str(height * 4 // 5), x, str(height // 3), '400')
+            scroll_down()
         time.sleep(0.25)
     raise AssertionError(f'Could not find {label!r} with selected={selected} in FossDrop')
 
@@ -109,6 +112,41 @@ def send_to_android(peer, pin, port, path):
         adb('forward', '--remove', 'tcp:' + local)
 
 
+def retained_preview(nodes):
+    # Flutter can expose the title and selectable body as separate labels or
+    # merge them. In both cases require the entire original text, not a prefix.
+    labels = {n.get(attr, '') for n in nodes for attr in ('text', 'content-desc')}
+    if not {'Close', 'Copy text'} <= labels:
+        return False
+    if {'original.txt', RETAINED} <= labels:
+        return True
+    return any(f'original.txt{sep}{RETAINED}' in labels or f'{RETAINED}{sep}original.txt' in labels
+               for sep in ('\n', ', '))
+
+
+def verify_preview(stage):
+    # The oldest file is last. Scroll it clear of the navigation bar before
+    # tapping: UIAutomator can already see the title in a clipped row.
+    find_node('original.txt', by_line=True, scroll=True)
+    scroll_down()
+    row = find_node('original.txt', by_line=True)
+    tap(row)
+    print(f'Signed Android {stage}: tapped original.txt at {row.get("bounds")}', flush=True)
+    deadline = time.monotonic() + 25
+    while time.monotonic() < deadline:
+        nodes = screen()
+        if retained_preview(nodes):
+            tap(find_node('Close'))
+            print(f'Signed Android {stage}: original.txt preview matched the complete retained text', flush=True)
+            return
+        time.sleep(0.25)
+    # Log only fixture-specific labels and geometry, never a full UI dump.
+    labels = [n.get(attr, '') for n in nodes for attr in ('text', 'content-desc')]
+    seen = [label for label in ('original.txt', RETAINED, 'Close', 'Copy text', 'Recently received')
+            if any(label in value for value in labels)]
+    raise AssertionError(f'{stage}: retained preview mismatch; row={row.get("bounds")}, saw {seen}')
+
+
 def verify_data(peer, root, pin, stage):
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')  # Appearance → home
     find_node('appearance-settings', attribute='resource-id')
@@ -119,9 +157,7 @@ def verify_data(peer, root, pin, stage):
         path.write_text(RETAINED)
     else:
         # Read the original file through FossDrop, without accessing app storage.
-        tap(find_node('original.txt', by_line=True, scroll=True))
-        find_node(RETAINED)
-        tap(find_node('Close'))
+        verify_preview(stage)
         path.write_text('After ' + stage)
     send_to_android(peer, pin, port, path)
     print(f'Signed Android {stage}: verified file transfer with the original pairing', flush=True)

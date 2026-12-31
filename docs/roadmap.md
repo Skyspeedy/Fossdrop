@@ -154,12 +154,12 @@ synthetic camera frames do not count as real phones.
   ongoing notification, incoming-file alerts and receipt with battery saver on.
   Changing the notification category and granting the battery exemption are
   **UNVERIFIED** on physical phones.
-- [x] Add an AOSP notification-shade test for declining and accepting image
-  offers while FossDrop is paused under Battery Saver. Eight host-driver tests
-  passed locally, including matching the sender, image and action in one row,
-  expanding the notification and checking its removal. Native loopback verified
-  rejection left the inbox empty and acceptance preserved the image bytes.
-  AOSP actions pending; physical phones **UNVERIFIED**.
+- [x] [Run 74, `473e2e6`][notification-ci] verified SystemUI **Decline** and
+  **Accept** on AOSP while FossDrop was paused under Battery Saver. Decline
+  left the inbox empty, Accept preserved the image bytes and the offer ID
+  disappeared after each action. The ongoing notification stayed until the
+  receiver was disabled. Installer cancellation passed before the separate
+  signed-upgrade preview failure. Physical phones **UNVERIFIED**.
 - [x] Accept shared text from paired devices by default, with a persistent
   opt-out. Local native integration passed default acceptance, opt-out, invalid
   text rejection and continued prompts for ordinary `.txt` files. All eight
@@ -192,9 +192,13 @@ synthetic camera frames do not count as real phones.
   native loopback passed one pairing and three verified transfers with Android
   UI, forwarding and preference restoration simulated. [Run 71][upgrade-pair]
   and [run 72][share-image] matched the pairing displays and paired successfully,
-  then stopped before either upgrade. Both used the same incorrect text-offer
-  title. First fix: match **Text from Upgrade peer** exactly; only the pairing
-  prompt ends in `?`. AOSP retention pending; physical phones **UNVERIFIED**.
+  then stopped before either upgrade. Matching **Text from Upgrade peer**
+  without `?` fixed the prompt. [Runs 73][upgrade-first] and [74][notification-ci]
+  verified the original transfer, first-install time, Dark mode and the inbox
+  filename after the x86_64 replacement. Both stopped reading the preview.
+  First preview fix: scroll the oldest row fully into view and check the exact
+  title and text with separate or merged accessibility labels. Full AOSP
+  retention pending; physical phones **UNVERIFIED**.
 - [x] Publish owner-approved [v0.5.1 / Android build 1112][release] from
   `5e655f7` on 30 December 2026. All four jobs in [CI][release-ci] passed,
   including the signed 1111 → 1112 upgrade. The published APK matches the
@@ -391,3 +395,5 @@ repository yet; locate it before choosing the format or migration strategy.
 [storage-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52801957422/artifacts/18263153700
 [upgrade-pair]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52807222054/job/163459486323
 [share-image]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52808720103/job/163464627817
+[upgrade-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52868856978/job/163668889721
+[notification-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52869186516/job/163670008083
