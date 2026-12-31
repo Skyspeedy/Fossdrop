@@ -439,15 +439,14 @@ def check(stage):
             tap_node(toggle)
             updater_node('settings', checked=True)
         adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-        print(f'Android updater Settings round trip: {stage}', flush=True)
-    elif stage == 'updater-installer-open':
+    elif stage in ('updater-installer-full-open', 'updater-installer-patch-open',
+                   'updater-installer-fallback-open'):
         # The second visit reconstructs the APK; the third retries via fallback.
         updater_node('installer', label='Update', timeout=45)
         updater_node('installer', label='Cancel')
-        print('Android updater opened the actual package installer', flush=True)
-    elif stage == 'updater-installer-cancel':
+    elif stage in ('updater-installer-full-cancel', 'updater-installer-patch-cancel',
+                   'updater-installer-fallback-cancel'):
         tap_node(updater_node('installer', label='Cancel'))
-        print('Android updater: cancelled the package installer without confirming an update', flush=True)
     elif stage in ('updater-installer-patch', 'updater-delta'):
         # Flutter has now rebuilt app-debug.apk with the integration entrypoint.
         # AndroidUpdates.check must match it to the installed sourceDir by hash.
@@ -543,9 +542,9 @@ def exercise(server, log):
                           'receiver-channel-on', 'receiver-stopped', 'receiver-allow', 'receiver-home-allow',
                           'receiver-offer-allow', 'receiver-stopped', 'optical-home', 'optical-return',
                           'updater-fixture', 'updater-settings-denied', 'updater-settings-granted',
-                          'updater-installer-open', 'updater-installer-cancel', 'updater-installer-patch',
-                          'updater-installer-open', 'updater-installer-cancel',
-                          'updater-installer-open', 'updater-installer-cancel', 'updater-delta'):
+                          'updater-installer-full-open', 'updater-installer-full-cancel', 'updater-installer-patch',
+                          'updater-installer-patch-open', 'updater-installer-patch-cancel',
+                          'updater-installer-fallback-open', 'updater-installer-fallback-cancel', 'updater-delta'):
                 print(f'Waiting for Android stage: {stage}', flush=True)
                 deadline = time.monotonic() + (360 if stage == 'share' else 120)
                 while True:
@@ -566,12 +565,17 @@ def exercise(server, log):
                 with connection:
                     connection.settimeout(10)
                     with connection.makefile('r') as stream:
-                        if stream.readline(64).strip() != stage:
-                            raise AssertionError('Expected stage ' + stage)
+                        received = stream.readline(64).strip()
+                        if received != stage:
+                            raise AssertionError(f'Expected stage {stage}, got {received!r}')
                     if stage == 'updater-fixture':
                         updater_pid = adb('shell', 'pidof', PACKAGE)
                     check(stage)
                     connection.sendall(b'ok')
+                    # Host tests call check() with mocked ADB. Only this live
+                    # handshake confirms the emulator completed the named step.
+                    if stage.startswith('updater-'):
+                        print(f'AOSP completed: {stage}', flush=True)
             # The debug Dart VM hashes the installed APK for selection, patch
             # application and the final source integrity check.
             if test.wait(timeout=180) != 0:

@@ -252,11 +252,14 @@ class UpdaterDriver(unittest.TestCase):
             return ''
 
         with patch.object(driver, 'adb', side_effect=adb) as calls:
-            driver.check('updater-installer-open')
-            self.assertFalse(any(c.args[:2] == ('shell', 'input') for c in calls.call_args_list))
-            driver.check('updater-installer-cancel')
-            taps = [c.args for c in calls.call_args_list if c.args[:3] == ('shell', 'input', 'tap')]
-            self.assertEqual(taps, [('shell', 'input', 'tap', '60', '40')])
+            for route in ('full', 'patch', 'fallback'):
+                with self.subTest(route=route):
+                    calls.reset_mock()
+                    driver.check(f'updater-installer-{route}-open')
+                    self.assertFalse(any(c.args[:2] == ('shell', 'input') for c in calls.call_args_list))
+                    driver.check(f'updater-installer-{route}-cancel')
+                    taps = [c.args for c in calls.call_args_list if c.args[:3] == ('shell', 'input', 'tap')]
+                    self.assertEqual(taps, [('shell', 'input', 'tap', '60', '40')])
 
     def test_signed_text_opt_out_is_changed_only_before_the_first_install_replacement(self):
         def home(checked):

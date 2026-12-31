@@ -174,11 +174,12 @@ synthetic camera frames do not count as real phones.
   [92][qr-display-docs] and [93][native-identity-first] inherited that one
   warning before Flutter tests. `83b96ee` awaited `readOpticalFrame` before
   disposing the image; analysis passed on all three platforms in runs 94–95.
-- [x] Address the separate AOSP QR test failure in [run 94][qr-viewport-job]
-  and [run 95][text-retention-job]. Both read zero monochrome blocks before
-  Home. Fix 1 scrolls the QR square into view and waits for its painter, then
-  checks the caption and decodes the pixels. All six synthetic cases passed.
-  AOSP retest pending; real cameras and physical phones **UNVERIFIED**.
+- [x] Address the separate AOSP QR test failure in [run 94][qr-viewport-job].
+  Runs [95][text-retention-job], [96][fallback-route-job] and [97][legacy-docs-job]
+  used the identical test and also read zero monochrome blocks before Home.
+  Fix 1 (`857b3b0`) scrolls the QR square into view and waits for its painter,
+  then checks the caption and decodes the pixels. All six synthetic cases
+  passed. AOSP retest pending; real cameras and physical phones **UNVERIFIED**.
 - [x] M2 app build `fbdd5aa`: [all four CI jobs passed][m2final]. AOSP verified
   edits in both a document tree and direct storage, checked preview preserved
   the original, and exercised all sort choices using the responsive sort
@@ -333,8 +334,17 @@ synthetic camera frames do not count as real phones.
   APK while Android holds the URI. With local HTTP fixtures and Android calls
   stubbed, 1112 → 1118 requested one 78,657,095-byte universal fallback after
   the damaged patch, without another lookup. The result matched the signed
-  APK and the base and patch were unchanged. AOSP pending; physical phones
-  **UNVERIFIED**.
+  APK and the base and patch were unchanged. [Run 96][fallback-route-ci] and
+  [docs-only run 97][legacy-docs-ci] stopped before the first installer visit.
+  [Run evidence](android-releases.md#subsequent-updates-from-universal-and-standalone-apks).
+  AOSP fallback handoff pending; physical phones **UNVERIFIED**.
+- [x] Distinguish the three installer visits in live AOSP logs. The driver
+  records completed steps only after the emulator handshake. Flutter reports
+  the protected URI, cache cleanup and request counts per route. All 15 local
+  driver tests passed, including **Cancel**-only taps for all three routes.
+  Local socket tests with mocked Android completed all 11 updater steps and
+  rejected an out-of-order cancellation before the tap.
+  Actual AOSP retest pending; physical phones **UNVERIFIED**.
 - [x] Verify installed-base delta updates on AOSP API 35. [Run 66, `a08598e`][delta-ci]
   passed all four jobs. The app selected the x86_64 patch by its installed APK
   hash, reconstructed the [signed build 1132 APK][delta-apk] in a separate file,
@@ -553,3 +563,7 @@ repository yet; locate it before choosing the format or migration strategy.
 [qr-viewport-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52900626854/job/163774267415
 [text-retention-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52901167775
 [text-retention-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52901167775/job/163776032462
+[fallback-route-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52903836316
+[fallback-route-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52903836316/job/163784759006
+[legacy-docs-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52904522969
+[legacy-docs-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52904522969/job/163787018122

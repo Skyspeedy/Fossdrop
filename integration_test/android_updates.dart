@@ -182,13 +182,14 @@ Future<void> verifyAndroidInstaller(
   }
 
   Future<void> cancelInstaller(
+    String route,
     String button,
     int expectedPatches, {
     int expectedDownloads = 2,
   }) async {
     await tester.tapUpdate(button);
     await Future.wait([
-      android('updater-installer-open'),
+      android('updater-installer-$route-open'),
       leaving(dialog: true),
     ]);
     // Never remove the FileProvider backing file while Android is reading it.
@@ -199,7 +200,7 @@ Future<void> verifyAndroidInstaller(
     expect(apk.parent.listSync().map((file) => file.path), [apk.path]);
     expect(downloads, expectedDownloads, reason: 'Unexpected APK request');
     expect(patchDownloads, expectedPatches);
-    await android('updater-installer-cancel');
+    await android('updater-installer-$route-cancel');
     await returned('Download and install');
     expect(await apk.exists(), isFalse);
     expect(apk.parent.listSync(), isEmpty);
@@ -213,6 +214,11 @@ Future<void> verifyAndroidInstaller(
       after['version'],
       installed['version'],
       reason: 'Installer was cancelled, not confirmed',
+    );
+    debugPrint(
+      'AOSP installer $route: protected URI, Cancel returned, cache empty, '
+      'installed version unchanged; cumulative downloads: $downloads APK, '
+      '$patchDownloads patch',
     );
   }
 
@@ -267,7 +273,7 @@ Future<void> verifyAndroidInstaller(
     expect((await sha256.bind(apk.openRead()).first).toString(), sha);
     expect(downloads, 2);
 
-    await cancelInstaller('Open installer', 0);
+    await cancelInstaller('full', 'Open installer', 0);
     debugPrint(
       'Android updater: denied/granted source permission, retained APK, '
       'protected installer URI and installer cancellation cleanup passed',
@@ -287,7 +293,7 @@ Future<void> verifyAndroidInstaller(
       'selecting the matching-key installer patch',
     );
     expect(patchDownloads, 0);
-    await cancelInstaller('Download and install', 1);
+    await cancelInstaller('patch', 'Download and install', 1);
     debugPrint(
       'Android updater: matching-key patch $patchSize → $size bytes; verified '
       'installer handoff, no full download, protected URI and Cancel cleanup',
@@ -298,7 +304,12 @@ Future<void> verifyAndroidInstaller(
     final patchUrl = requests.singleWhere((u) => u.path.endsWith('.fdpatch'));
     requests.clear();
     damagePatch = true;
-    await cancelInstaller('Download and install', 2, expectedDownloads: 3);
+    await cancelInstaller(
+      'fallback',
+      'Download and install',
+      2,
+      expectedDownloads: 3,
+    );
     expect(requests, [patchUrl, patchUrl.resolve(name)]);
     debugPrint(
       'Android updater: damaged matching-key patch fell back to one verified '

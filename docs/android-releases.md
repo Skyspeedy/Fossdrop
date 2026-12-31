@@ -140,12 +140,18 @@ patch matching the installed bytes and preferred ABI. The output matched the
 target and the base was unchanged. With ARMv7 installed but ARM64 preferred,
 there was no matching ARM64 patch, so it fetched just the complete ARM64 APK.
 
-The Android jobs for [1188][qr-viewport-job] and [1190][text-retention-job]
-also verified signing and reconstructed all four real APKs from both public
-1112 and the preceding CI build. AOSP verified **Save a copy** and private
-inbox cleanup, then stopped at the monochrome QR display before Home. Neither
-run reached the installer, restart or signed replacement checks, including
-1190's shared-text preference test. Neither uploaded a signed artifact.
+The Android jobs for [1188][qr-viewport-job], [1190][text-retention-job],
+[1192][fallback-route-job] and [1194][legacy-docs-job] verified signing and
+reconstructed all four real APKs from both public 1112 and the preceding CI
+build. AOSP verified **Save a copy** and private inbox cleanup, then stopped
+at the monochrome QR display before Home. None reached the installer, restart
+or signed replacement checks. No signed artifact was uploaded.
+
+In particular, [run 96][fallback-route-ci] and [docs-only run 97][legacy-docs-ci]
+included the third installer visit for a damaged patch. The **Cancel** logged
+before emulator startup came from the mocked host test. AOSP never received
+the first updater fixture. The three handoffs, damaged complete APK rejection
+and signed shared-text opt-out therefore have no result from these runs.
 Physical phones and real cameras **UNVERIFIED**.
 
 ## AOSP installed-APK delta verification
@@ -575,3 +581,7 @@ remain outstanding.
 [qr-viewport-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52900626854/job/163774267415
 [text-retention-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52901167775
 [text-retention-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52901167775/job/163776032462
+[fallback-route-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52903836316
+[fallback-route-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52903836316/job/163784759006
+[legacy-docs-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52904522969
+[legacy-docs-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52904522969/job/163787018122
