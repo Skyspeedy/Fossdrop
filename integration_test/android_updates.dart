@@ -82,6 +82,36 @@ Future<void> verifyAndroidInstaller(
   expect((await sha256.bind(fixture.openRead()).first).toString(), sha);
   debugPrint('Android updater: verified $size-byte test fixture for $version');
 
+  // Use an otherwise valid matching-key APK to isolate Android's final
+  // digest and version checks. Neither rejection may require Dart cleanup.
+  final otherSha = '${sha[0] == '0' ? '1' : '0'}${sha.substring(1)}';
+  for (final (expectedVersion, expectedSha) in [
+    (version, otherSha),
+    (version + 1, sha),
+  ]) {
+    final args = {'version': expectedVersion, 'sha': expectedSha};
+    final path = (await _channel.invokeMethod<String>('path', args))!;
+    final staged = File(path);
+    await staged.parent.create(recursive: true);
+    expect(staged.parent.listSync(), isEmpty);
+    await fixture.copy(path);
+    expect(await _channel.invokeMethod<bool>('exists', args), isTrue);
+    await expectLater(
+      _channel.invokeMethod<bool>('install', args),
+      throwsA(
+        isA<PlatformException>().having(
+          (error) => error.code,
+          'code',
+          'identity',
+        ),
+      ),
+    );
+    expect(staged.parent.listSync(), isEmpty);
+  }
+  debugPrint(
+    'Android updater: native digest and version mismatches each removed the matching-key APK before Settings',
+  );
+
   final name = 'fossdrop-android-$version.apk';
   const tag = 'v-installer-fixture';
   final url = Uri.parse(

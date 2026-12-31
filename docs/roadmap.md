@@ -330,8 +330,18 @@ synthetic camera frames do not count as real phones.
   APK with the correct byte count but a damaged final byte. Local Dart checks
   with signed 1112 → 1118 fixtures and stubbed Android calls passed for all
   four APKs: rejection emptied staging, the base hash stayed intact and a
-  retry with the unmodified fallback matched the signed target. AOSP retry UI
-  pending; physical phones **UNVERIFIED**.
+  retry with the unmodified fallback matched the signed target.
+  [Run 88, `06748ec`][fallback-ci] passed all four jobs. After cancellation,
+  [AOSP][fallback-job] retried without a new lookup and rejected the damaged
+  29,798,903-byte x86_64 fallback. The cache was empty, the installed APK hash
+  unchanged and **Download and install** enabled. [Signed build 1176][fallback-apk]
+  expires 14 January 2027 at 03:59:00 UTC. [Evidence](android-releases.md#aosp-rejection-of-a-damaged-complete-apk).
+  Physical phones **UNVERIFIED**.
+- [x] Add AOSP checks for a valid matching-key APK presented with the wrong
+  digest or the wrong newer version. Each must fail the native identity check
+  and delete the staged copy before Settings. A stubbed Dart channel verified
+  two distinct mismatches with byte-identical copies. Native results pending;
+  physical phones **UNVERIFIED**.
 - [x] Exercise a second update with universal and standalone bases sharing a
   version code. All nine local Dart updater tests passed with stubbed Android
   calls. The Python producer generated seven patches from four synthetic APKs;
@@ -495,3 +505,6 @@ repository yet; locate it before choosing the format or migration strategy.
 [export-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52894478745
 [export-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52894478745/job/163754214065
 [export-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52894478745/artifacts/18301078251
+[fallback-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52895432590
+[fallback-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52895432590/job/163757339294
+[fallback-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52895432590/artifacts/18302690325

@@ -175,6 +175,25 @@ empty. Installer cancellation, signer rejection and upgrade retention also
 passed for this run. [Signed build 1134 (`android-67`)][update-ui-apk] expires
 13 January 2027 at 17:21 UTC. Physical-phone behaviour is **UNVERIFIED**.
 
+### AOSP rejection of a damaged complete APK
+
+[Run 88][fallback-ci] (`06748ec`, 31 December 2026) passed all four jobs.
+After cancelling a partial fallback, the [AOSP API 35 test][fallback-job]
+tapped **Download and install** again without another metadata lookup. The
+local fixture supplied a bad patch, then all **29,798,903 bytes** of the
+selected x86_64 APK with just the final byte changed. The app showed the
+size/SHA-256 error, left `cache/updates` empty and kept the installed APK's
+SHA-256 intact. **Download and install** was enabled, with neither **Open
+installer** nor **Cancel update** shown.
+
+The valid fallback, both installer cancellations, signer rejection, interrupted
+download and package-replacement cleanup also passed. **Save a copy** retained
+all 300,007 exported bytes after inbox cleanup. Universal 1175 → x86_64 1176 →
+universal 1176 retained `firstInstallTime`, Dark Ocean, the full inbox text
+and the original Linux pairing after each replacement. [Signed `android-88`][fallback-apk]
+requires GitHub sign-in and expires **14 January 2027 at 03:59:00 UTC**.
+Physical phones **UNVERIFIED**.
+
 ## AOSP installer-return verification
 
 All four jobs passed in [CI run 64][installer-ci] for `18327ca` on 30 December
@@ -512,3 +531,6 @@ remain outstanding.
 [export-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52894478745
 [export-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52894478745/job/163754214065
 [export-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52894478745/artifacts/18301078251
+[fallback-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52895432590
+[fallback-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52895432590/job/163757339294
+[fallback-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52895432590/artifacts/18302690325
