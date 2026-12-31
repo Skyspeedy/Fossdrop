@@ -284,6 +284,7 @@ jobs:
             adb shell am start -W -n org.fossdrop.fossdrop/.MainActivity
             adb shell am force-stop org.fossdrop.fossdrop
             python tool/android_background_test.py
+            flutter build apk --debug --no-pub --target=integration_test/interrupted_update.dart
             python tool/android_update_cleanup_test.py
             python tool/android_storage_test.py
             python tool/android_update_test.py

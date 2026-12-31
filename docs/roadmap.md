@@ -268,6 +268,12 @@ synthetic camera frames do not count as real phones.
   and the complete x86_64 fallback. **Cancel update** during the paused fallback
   removed the partially written file without opening the installer. [Signed
   build 1134][update-ui-apk] expires 13 January 2027. Physical phones **UNVERIFIED**.
+- [x] Add a disposable debug entry point for force-stopping a live update
+  without interrupting Flutter's test runner. Locally, a real Dart process
+  wrote 64 KiB through the updater before termination. The partial-file hash
+  matched before and after, and the next launch made no explicit cleanup call
+  with the native host stubbed. AOSP activity recreation, force-stop and
+  automatic cold-launch cleanup pending; physical phones **UNVERIFIED**.
 - [ ] Verify the new updater cleanup, ABI selection and patch/fallback paths on
   physical phones using the [new updater checklist](android-releases.md#new-updater-verification-checklist).
   **UNVERIFIED**. The owner’s existing-updater confirmation does not cover them.

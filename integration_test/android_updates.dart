@@ -13,6 +13,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:fossdrop/app_updates.dart';
 import 'package:fossdrop/update_page.dart';
 
+import 'update_http.dart';
+
 const _channel = MethodChannel('org.fossdrop/updates');
 const _version = int.fromEnvironment('FOSSDROP_INSTALLER_VERSION');
 const _installerSha = String.fromEnvironment('FOSSDROP_INSTALLER_SHA');
@@ -172,25 +174,25 @@ Future<void> verifyAndroidInstaller(
   final previous = HttpOverrides.current;
   // Keep Flutter's binding and widgets in the same zone. Use fixture HTTP for
   // this test only, with the real native channel and installer.
-  HttpOverrides.global = _Network((requested) {
+  HttpOverrides.global = UpdateNetwork((requested) {
     if (requested == _latest) {
       if (offerPatch) {
-        return _Response(
+        return UpdateResponse(
           patchedMetadata.openRead(),
           patchedMetadata.lengthSync(),
         );
       }
-      return _Response(Stream.value(metadata), metadata.length);
+      return UpdateResponse(Stream.value(metadata), metadata.length);
     }
     if (offerPatch && requested.path.endsWith('.fdpatch')) {
       patchDownloads++;
-      return _Response(patch.openRead(), patch.lengthSync());
+      return UpdateResponse(patch.openRead(), patch.lengthSync());
     }
     if (requested == url ||
         (offerPatch && requested.pathSegments.last == name)) {
       downloads++;
       debugPrint('Android updater: starting fixture download $downloads');
-      return _Response(fixture.openRead(), size);
+      return UpdateResponse(fixture.openRead(), size);
     }
     throw StateError('Unexpected updater test request: $requested');
   });
@@ -287,19 +289,19 @@ Future<void> verifyAndroidDeltas(
   }
 
   final previous = HttpOverrides.current;
-  HttpOverrides.global = _Network((uri) {
+  HttpOverrides.global = UpdateNetwork((uri) {
     if (uri == _latest) {
       checks++;
-      return _Response(metadata.openRead(), metadata.lengthSync());
+      return UpdateResponse(metadata.openRead(), metadata.lengthSync());
     }
     final name = uri.pathSegments.last;
     requests.add(name);
     if (name.endsWith('.fdpatch')) {
-      return _Response(patchBytes(), patch.lengthSync());
+      return UpdateResponse(patchBytes(), patch.lengthSync());
     }
     if (name == 'fossdrop-android-$_version-x86_64.apk') {
       final gate = pauseFallback;
-      return _Response(
+      return UpdateResponse(
         gate == null ? target.openRead() : pausedApk(gate),
         target.lengthSync(),
       );
@@ -461,61 +463,4 @@ Future<void> verifyAndroidDeltas(
       if (await file.exists()) await file.delete();
     }
   }
-}
-
-class _Network extends HttpOverrides {
-  _Network(this.response);
-  final _Response Function(Uri) response;
-  @override
-  HttpClient createHttpClient(SecurityContext? context) => _Client(response);
-}
-
-class _Client implements HttpClient {
-  _Client(this.response);
-  final _Response Function(Uri) response;
-  @override
-  Future<HttpClientRequest> getUrl(Uri url) async => _Request(response(url));
-  @override
-  void close({bool force = false}) {}
-  @override
-  dynamic noSuchMethod(Invocation invocation) => null;
-}
-
-class _Request implements HttpClientRequest {
-  _Request(this.response);
-  final _Response response;
-  @override
-  final HttpHeaders headers = _Headers();
-  @override
-  Future<HttpClientResponse> close() async => response;
-  @override
-  dynamic noSuchMethod(Invocation invocation) => null;
-}
-
-class _Headers implements HttpHeaders {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => null;
-}
-
-class _Response extends Stream<List<int>> implements HttpClientResponse {
-  _Response(this.stream, this.contentLength);
-  final Stream<List<int>> stream;
-  @override
-  final int contentLength;
-  @override
-  int get statusCode => HttpStatus.ok;
-  @override
-  StreamSubscription<List<int>> listen(
-    void Function(List<int>)? onData, {
-    Function? onError,
-    void Function()? onDone,
-    bool? cancelOnError,
-  }) => stream.listen(
-    onData,
-    onError: onError,
-    onDone: onDone,
-    cancelOnError: cancelOnError,
-  );
-  @override
-  dynamic noSuchMethod(Invocation invocation) => null;
 }

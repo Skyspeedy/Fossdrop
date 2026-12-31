@@ -207,23 +207,22 @@ def open_fixture(*, allow_restored_folder=False):
     tap_document(FIXTURE)
 
 
-def pick_after_recreation():
-    open_fixture()
+def recreate_activity(subject, *, on_change=None):
     original = adb('shell', 'pidof', PACKAGE)
     adb('logcat', '-b', 'events', '-c')
     current_font = adb('shell', 'settings', 'get', 'secure', FONT)
     adb('shell', 'settings', 'put', 'secure', FONT, '200' if current_font == '100' else '100')
-    # Flutter's manifest doesn't handle font-weight changes. Android may defer
-    # the stopped Activity's relaunch until returning from DocumentsUI.
-    tap_document(FILENAME)
+    # Android may defer a stopped Activity's relaunch until its picker returns.
+    if on_change is not None:
+        on_change()
     deadline = time.monotonic() + 10
     while True:
         events = adb('logcat', '-b', 'events', '-d', '-v', 'brief',
                      'wm_on_destroy_called:I', 'wm_on_create_called:I', '*:S')
         calls = [line for line in events.splitlines() if PACKAGE + '.MainActivity' in line]
         if len(calls) >= 2 and 'wm_on_destroy_called' in calls[0] and 'wm_on_create_called' in calls[-1]:
-            assert adb('shell', 'pidof', PACKAGE) == original, 'Picker recovery restarted the process'
-            print('Android picker activity destroyed and recreated in the retained process', flush=True)
+            assert adb('shell', 'pidof', PACKAGE) == original, f'{subject} recovery restarted the process'
+            print(f'Android {subject} activity destroyed and recreated in the retained process', flush=True)
             return
         if time.monotonic() > deadline:
             raise AssertionError(f'Expected FossDrop activity recreation, got {calls}')
@@ -258,7 +257,8 @@ def check(stage):
                 raise AssertionError(f'Android Photo Picker did not open: {resumed}')
             time.sleep(0.25)
     elif stage == 'pick':
-        pick_after_recreation()
+        open_fixture()
+        recreate_activity('picker', on_change=lambda: tap_document(FILENAME))
     elif stage == 'folder':
         open_fixture(allow_restored_folder=True)
         tap_document('Use this folder')
