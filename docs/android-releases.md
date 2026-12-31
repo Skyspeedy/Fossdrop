@@ -73,7 +73,8 @@ The Android CI artifact now includes:
 All APK variants use the existing signing key and the **same version code**.
 CI verifies package, version, certificate and native ABI contents. The AOSP
 upgrade test covers universal → newer ABI → same-version universal installation
-while retaining the saved appearance and first-install time.
+while retaining the saved appearance, first-install time, inbox text and
+pairing. See [the signed build 1160 test](#verified-updater-build-1160--ci-only).
 
 Publish all desired assets unchanged from the same successful CI artifact, only
 with owner approval. Confirm GitHub exposes a `sha256:` digest for each APK and
@@ -230,6 +231,56 @@ signed-upgrade test stopped at the inbox preview, so this run has no signed
 Android artifact. Neither private patch represents public update savings.
 Physical phones remain **UNVERIFIED**.
 
+## Verified updater build 1160 — CI only
+
+[Run 80][retention-ci] (`f326617`, 31 December 2026) passed Android, Linux,
+Windows and native integration. [Download `android-80`][retention-apk] with
+GitHub sign-in before **14 January 2027, 02:05 UTC**. Extract the matching
+standalone APK, or `fossdrop-android-1160.apk` for the universal build.
+The public release is still 1112. Physical phones **UNVERIFIED**.
+
+The [AOSP API 35 test][retention-job] verified:
+
+- **Interrupted download:** A debug-only entry point paused the updater's
+  local HTTP stream halfway through 128 KiB. The same file matched the SHA-256
+  of 65,536 `Z` bytes before and after activity destruction/recreation in the
+  original process and after force-stop. Relaunching the same APK in a new
+  process emptied `cache/updates` before any explicit cleanup request. Separate
+  seeded APK, partial and patch files were also cleared on package replacement
+  before reopening, and on ordinary cold launch.
+- **Signed upgrade:** The signed app paired once with a Linux peer and received
+  `original.txt`. Universal 1159 → x86_64 1160 → universal 1160 preserved
+  `firstInstallTime` and Dark mode. After each replacement the driver opened
+  **Recently received**, checked the complete text `Retained FossDrop fixture`
+  and sent another file (`x86_64.txt`, then `universal.txt`) to the same pinned
+  Android identity. The APK replacements used `adb install -r`.
+- **Updater:** Settings denial/grant, verified APK reuse and both installer
+  cancellations passed. One private 14,448,306-byte patch produced the exact
+  43,239,809-byte matching-key profile APK with no complete download. Both
+  installer visits protected the URI and tapped only **Cancel**. The separate
+  release-key fixture was rejected for its different signer. Manual size
+  reporting, corrupt-patch fallback and cancellation during fallback passed.
+- **Sharing and storage:** Real SystemUI Decline and Accept worked under
+  Battery Saver. After the all-files permission round trips and process
+  restart, **Largest first** displayed the folder, 10 B, 1 B and 0 B in order.
+
+Distributed sizes in bytes (separate from the private installer fixtures):
+
+| Target | Complete APK | Patch from universal 1112 | Patch from universal 1159 |
+| --- | ---: | ---: | ---: |
+| Universal | 78,657,095 | 9,492,734 | 17,435 |
+| ARM64 | 28,013,056 | 3,738,636 | 14,760 |
+| ARMv7 | 23,293,042 | 4,030,201 | 14,624 |
+| x86-64 | 29,798,907 | 3,773,226 | 14,835 |
+
+CI verified the pinned certificate and reconstructed all eight patches.
+An independent download matched GitHub's ZIP SHA-256
+`59522b6162d69ba2d75fc0bc4b13ed196b0cdadb12c5e34c12529dc641f90689`
+and all 12 asset sizes and hashes in `download-sizes.json`. Universal APK SHA-256:
+`cedd2c87b67d63865b5be340f39d645cbd4738a14279c6500f11fb25f136f984`.
+Build 1112 itself cannot apply patches. Build 1159 used the same source, so
+its patch sizes do not predict typical release savings.
+
 ### AOSP interrupted download and signed upgrade checks
 
 [Run 77][upgrade-preview] (`0b7d212`) and [run 78][interrupt-first] (`2b9b08f`)
@@ -355,3 +406,6 @@ remain outstanding.
 [patch-installer]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52870246448/job/163673602753
 [upgrade-preview]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52873402357/job/163684200404
 [interrupt-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52873775528/job/163685442571
+[retention-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52880762091
+[retention-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52880762091/job/163708624085
+[retention-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52880762091/artifacts/18296420885

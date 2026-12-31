@@ -127,14 +127,10 @@ synthetic camera frames do not count as real phones.
   Physical-phone behaviour is **UNVERIFIED**.
 - [x] Add name, last-modified date (newest/oldest) and size (smallest/largest)
   to the Android folder toolbar. Save the last choice locally as the default.
-  The AOSP integration test checks both storage modes and restoring the choice
-  after reopening the browser. Extend this to a process restart: check the
-  actual positions of a folder and three files after selecting **Largest first**.
-  Simulated UI checks rejected default name order, missing and duplicate rows.
   [Run 79][sort-reopen] passed all six sort orders in both locations and
-  restored **Largest first** on reopening. It shared run 78's interruption
-  failure before the separate Settings, process-restart and signed upgrade
-  checks. No signed artifact; physical phones **UNVERIFIED**.
+  restored **Largest first** on reopening. [Run 80][retention-job] also
+  verified denial and grant of all-files access and the actual row order
+  after process restart: folder, 10 B, 1 B, 0 B. Physical phones **UNVERIFIED**.
 - [x] Add System, Light and Dark modes and eight colour themes. Save mode and
   colour independently on each installation. `test/appearance_test.dart`
   covers the live preview and preference restoration. Physical-phone behaviour
@@ -204,21 +200,18 @@ synthetic camera frames do not count as real phones.
   unchanged first install time. [Download the signed Android artifact][m2signedapk]
   and extract `fossdrop-android-1110.apk` (expires 13 January 2027). APK SHA-256:
   `8c168c0badc0e6fb45a80478f336553e27cfe9b95b653679dce6a66527697716`.
-- [x] Extend the signed AOSP upgrade test with a Linux peer. Pair once, receive
-  an ordinary text file, then check its contents in **Recently received** and
-  send again to the same Android identity after each APK replacement. Local
-  native loopback passed one pairing and three verified transfers with Android
-  UI, forwarding and preference restoration simulated. [Run 71][upgrade-pair]
-  and [run 72][share-image] matched the pairing displays and paired successfully,
-  then stopped before either upgrade. Matching **Text from Upgrade peer**
-  without `?` fixed the prompt. [Runs 73][upgrade-first]–[76][text-policy-ci]
-  verified the original transfer, first-install time, Dark mode and the inbox
-  filename after the x86_64 replacement. All stopped reading the preview.
-  [Run 77][upgrade-preview] reached x86_64 1154 but the first preview fix
-  tapped the centre of a 518-pixel-high container, leaving the inbox visible.
-  The second targets the bottom tile and still requires the exact title,
-  complete body and both dialog actions. Full AOSP retention pending;
-  physical phones **UNVERIFIED**.
+- [x] Verify signed upgrade retention with a Linux peer. [Run 80, `f326617`][retention-ci]
+  passed all four jobs. AOSP paired once, received `original.txt` and installed
+  universal 1159 → x86_64 1160 → universal 1160 in place. After **each**
+  replacement it verified `firstInstallTime`, Dark mode, the complete original
+  text through **Recently received** and a new transfer with the original
+  pairing. [Signed build 1160][retention-apk] expires 14 January 2027 at
+  02:05 UTC. [Evidence and sizes](android-releases.md#verified-updater-build-1160--ci-only).
+  Physical phones **UNVERIFIED**.
+  Earlier [run 71][upgrade-pair] and [run 72][share-image] needed the exact
+  receive prompt. [Runs 73][upgrade-first]–[76][text-policy-ci] stopped reading
+  the preview. [Run 77][upgrade-preview] showed the accessibility container
+  covered both panels. Targeting the bottom inbox tile fixed the tap.
 - [x] Publish owner-approved [v0.5.1 / Android build 1112][release] from
   `5e655f7` on 30 December 2026. All four jobs in [CI][release-ci] passed,
   including the signed 1111 → 1112 upgrade. The published APK matches the
@@ -287,16 +280,14 @@ synthetic camera frames do not count as real phones.
   and the complete x86_64 fallback. **Cancel update** during the paused fallback
   removed the partially written file without opening the installer. [Signed
   build 1134][update-ui-apk] expires 13 January 2027. Physical phones **UNVERIFIED**.
-- [x] Add a disposable debug entry point for force-stopping a live update
-  without interrupting Flutter's test runner. Locally, a real Dart process
-  wrote 64 KiB through the updater before termination. The partial-file hash
-  matched before and after, and the next launch made no explicit cleanup call
-  with the native host stubbed. [Run 78][interrupt-first] confirmed the
-  initial partial hash on AOSP but saw no activity recreation. The driver
-  now uses a distinct font weight and resumes the stopped task, requiring
-  destroy/create events, the original PID and a still-active download.
-  [Emulator evidence](android-releases.md#aosp-interrupted-download-and-signed-upgrade-checks).
-  Force-stop and automatic relaunch cleanup pending; phones **UNVERIFIED**.
+- [x] Verify automatic cleanup after interrupting a real download on AOSP.
+  [Runs 78][interrupt-first] and [79][sort-reopen] saw no recreation events.
+  [Run 80][retention-job] resumed the task after a distinct font-weight change.
+  The same 64 KiB partial matched SHA-256 before and after activity recreation
+  in the same process and after force-stop. A new process cleared it on launch
+  without an explicit cleanup request. Package replacement before reopening
+  and ordinary cold-launch cleanup passed too. [Emulator evidence](android-releases.md#verified-updater-build-1160--ci-only).
+  Physical phones **UNVERIFIED**.
 - [ ] Verify the new updater cleanup, ABI selection and patch/fallback paths on
   physical phones using the [new updater checklist](android-releases.md#new-updater-verification-checklist).
   **UNVERIFIED**. The owner’s existing-updater confirmation does not cover them.
@@ -431,3 +422,6 @@ repository yet; locate it before choosing the format or migration strategy.
 [upgrade-preview]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52873402357/job/163684200404
 [interrupt-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52873775528/job/163685442571
 [sort-reopen]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52876758615/job/163695367030
+[retention-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52880762091
+[retention-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52880762091/job/163708624085
+[retention-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52880762091/artifacts/18296420885
