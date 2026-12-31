@@ -101,6 +101,10 @@ synthetic camera frames do not count as real phones.
   waited for a device choice and delivered the original 73 PNG bytes after
   approval. The later signed-upgrade check failed before artifact upload.
   Physical phones **UNVERIFIED**.
+- [x] Extend the Android `ACTION_SEND` text test to remove one selection,
+  share again, choose the peer, verify UTF-8 bytes and check that both draft
+  folders disappear. Local native loopback received all 25 bytes from the
+  second simulated intent. AOSP pending; physical phones **UNVERIFIED**.
 - [x] Implement built-in browsing, folder search, sorting, details, preview,
   multi-select and sharing. Add a **Files** shortcut below **Send** on Android
   and cover both entry points in [AOSP integration CI][files].
@@ -140,7 +144,10 @@ synthetic camera frames do not count as real phones.
   and Android Files. Test System against Android light → dark → light and
   check both Dark and Ocean after each signed upgrade. Local loopback passed
   one pairing and three transfers with Android UI and settings simulated.
-  Full integration pending; physical phones **UNVERIFIED**.
+  [Run 81][appearance-first] found the Light label but could not hit-test
+  the text on Android, Linux or Windows. The driver now targets its enabled
+  `ChoiceChip` and verifies selection. Integration pending; physical phones
+  **UNVERIFIED**.
 - [x] Show the selection tick in place of the mode icon so they cannot overlap.
   Dart formatting and diff checks passed. Physical-phone appearance is
   **UNVERIFIED**.
@@ -425,3 +432,4 @@ repository yet; locate it before choosing the format or migration strategy.
 [retention-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52880762091
 [retention-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52880762091/job/163708624085
 [retention-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52880762091/artifacts/18296420885
+[appearance-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52882064199

@@ -332,10 +332,11 @@ def recreate_activity(subject, *, on_change, weight='100'):
 
 
 def check(stage):
-    if stage == 'share':
+    if stage in ('share', 'share-text-again'):
         adb('shell', 'am', 'start', '-W', '--activity-single-top', '-n',
             PACKAGE + '/.MainActivity', '-a', 'android.intent.action.SEND',
-            '-t', 'text/plain', '--es', 'android.intent.extra.TEXT', 'android-shared-text')
+            '-t', 'text/plain', '--es', 'android.intent.extra.TEXT',
+            'android-shared-text' if stage == 'share' else 'android-shared-text-Café')
     elif stage == 'share-image':
         # Reuse the tree granted by DocumentsUI. A caption must not replace the
         # stream or cause a second, automatic transfer.
@@ -497,7 +498,8 @@ def exercise(server, log):
                            'integration_test/sharing_test.dart'], stdout=log, stderr=subprocess.STDOUT) as test:
         updater_pid = None
         try:
-            for stage in ('share', 'photo', 'pick', 'folder', 'share-image', 'home', 'offer', 'received',
+            for stage in ('share', 'share-text-again', 'photo', 'pick', 'folder', 'share-image',
+                          'home', 'offer', 'received',
                           'notice-home', 'notice-decline', 'notice-accept', 'notice-received', 'disabled',
                           'appearance-light', 'appearance-dark', 'appearance-light',
                           'receiver-deny', 'receiver-channel-off', 'receiver-home-deny', 'receiver-offer-deny',

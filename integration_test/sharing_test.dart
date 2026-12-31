@@ -156,7 +156,10 @@ void main() {
         of: find.text(label),
         matching: find.byType(ChoiceChip),
       );
-      await tapVisible(find.text(label));
+      // ChoiceChip redirects hits inside the control. The label itself can
+      // be outside the hit-test path even when the chip is fully visible.
+      expect(tester.widget<ChoiceChip>(chip).onSelected, isNotNull);
+      await tapVisible(chip);
       await until(
         () => tester.widget<ChoiceChip>(chip).selected,
         'save $label',
@@ -494,9 +497,44 @@ void main() {
     if (emulator) {
       await android('share');
       await until(() => session.sharing != null, 'Android shared text');
-      expect(await session.sharing!.readText(), 'android-shared-text');
+      final cancelled = session.sharing!;
+      expect(await cancelled.readText(), 'android-shared-text');
       expect(session.transfers, isEmpty);
-      session.select(null);
+      await tapVisible(find.byTooltip('Remove selection'));
+      await until(
+        () =>
+            session.sharing == null &&
+            !File(cancelled.path).parent.existsSync(),
+        'discard Android shared text',
+      );
+      expect(session.transfers, isEmpty);
+      expect(peer.call(['poll']), isEmpty);
+
+      await android('share-text-again');
+      await until(() => session.sharing != null, 'second Android shared text');
+      final shared = session.sharing!;
+      const body = 'android-shared-text-Café';
+      expect(shared.name, 'Shared text.txt');
+      expect(await shared.readText(), body);
+      expect(shared.path, isNot(cancelled.path));
+      expect(session.transfers, isEmpty);
+      expect(peer.call(['poll']), isEmpty);
+      await tapVisible(send);
+      final receipt = await event('received');
+      expect(receipt[2], shared.name);
+      expect(
+        await File(receipt[3]).readAsBytes(),
+        orderedEquals(utf8.encode(body)),
+      );
+      await until(
+        () =>
+            session.transfers.isEmpty && !File(shared.path).parent.existsSync(),
+        'finish Android shared text',
+      );
+      expect(session.sharing, isNull);
+      debugPrint(
+        'Android verified ACTION_SEND text cancellation, manual peer choice, exact UTF-8 receipt and both draft removals',
+      );
       const fixtureName = 'selection.txt';
       const fixtureText = 'FossDrop picker fixture\n';
       Future<void> browseFiles({
