@@ -473,6 +473,74 @@ void main() {
       'finish batch',
     );
 
+    // Hold the first offer open so the queue cannot race the user's choice.
+    // Dropping the rest must leave that offer live, even if it is declined.
+    final pending = [
+      Source(source.path, 'pending-0.bin'),
+      Source(batch[0].path, 'pending-1.bin'),
+      Source(batch[1].path, 'pending-2.bin'),
+    ];
+    final peerInbox = Directory(p.join(temp.path, 'Inbox'));
+    Set<String> pendingReceipts() => peerInbox
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((file) => p.basename(file.path).startsWith('pending-'))
+        .map((file) => file.path)
+        .toSet();
+    final homeList = find.byType(ListView);
+    session.selectMany(pending);
+    await tester.pumpAndSettle();
+    await tester.drag(homeList, const Offset(0, 1000));
+    await tester.pumpAndSettle();
+    await tapVisible(find.text('Send 3'));
+    final held = await event('offer');
+    expect(held[3], pending.first.name);
+    expect(session.pendingBatchCount, 2);
+    final firstTransfer = session.transfers.values.single;
+    // The indeterminate progress bar keeps animating until the peer replies.
+    final cancelRest = find.text('Cancel remaining').hitTestable();
+    await tester.dragUntilVisible(cancelRest, homeList, const Offset(0, -160));
+    await tester.tap(cancelRest);
+    await tester.pump();
+    expect(session.pendingBatchCount, 0);
+    expect(session.transfers.values.single, same(firstTransfer));
+    expect(firstTransfer.active, isTrue);
+    expect(find.text('Cancel remaining'), findsNothing);
+    peer.call(['reply', held[1], 'no']);
+    final declined = await event('failed');
+    expect(declined[1], held[1]);
+    expect(declined[2], 'Declined');
+    await until(() => firstTransfer.failed, 'declined batch item');
+    expect(firstTransfer.status, contains('declined'));
+    expect(session.transfers.values.single, same(firstTransfer));
+    await tester.pumpAndSettle();
+    await tapVisible(find.text('Resume'));
+    await tester.pumpAndSettle();
+    expect(session.sharing, same(pending.first));
+    expect(session.sharingBatch, isEmpty);
+    expect(session.transfers, isEmpty);
+    expect(peer.call(['poll']), isEmpty);
+    expect(pendingReceipts(), isEmpty);
+    await tester.drag(homeList, const Offset(0, 1000));
+    await tester.pumpAndSettle();
+    await tapVisible(send);
+    final retry = await event('offer');
+    expect(retry[1], isNot(held[1]));
+    expect(retry[3], pending.first.name);
+    peer.call(['reply', retry[1], 'yes']);
+    final retried = await event('received');
+    expect(retried[1], retry[1]);
+    expect(retried[2], pending.first.name);
+    await until(() => session.transfers.isEmpty, 'retry first item only');
+    expect(pendingReceipts(), {retried[3]});
+    expect(await File(retried[3]).readAsBytes(), orderedEquals(bytes));
+    expect(await File(pending[1].path).readAsBytes(), [0]);
+    expect(await File(pending[2].path).readAsBytes(), [1]);
+    expect(peer.call(['poll']), isEmpty);
+    debugPrint(
+      'Native batch: Cancel remaining kept the first offer live; Resume waited for a device, only the retried ${bytes.length} bytes arrived',
+    );
+
     final png = image.encodePng(image.Image(width: 3, height: 2));
     final photo = await File(p.join(temp.path, 'photo.png')).writeAsBytes(png);
     peer.call([

@@ -134,6 +134,11 @@ synthetic camera frames do not count as real phones.
   locations. `integration_test/sharing_test.dart` checks duplicate refusal,
   original bytes, destination contents, cancellation and confirmation.
   Physical-phone behaviour is **UNVERIFIED**.
+- [x] Add a batch cancellation and retry check to Android, Linux and Windows
+  integration. **Cancel remaining** must leave the first offer live; after a
+  decline, **Resume** must wait for a device choice and send only that file.
+  A local native peer declined the first offer and verified all 300,007 bytes
+  on retry. Flutter UI pending; physical phones **UNVERIFIED**.
 - [x] Add name, last-modified date (newest/oldest) and size (smallest/largest)
   to the Android folder toolbar. Save the last choice locally as the default.
   [Run 79][sort-reopen] passed all six sort orders in both locations and
