@@ -170,9 +170,11 @@ synthetic camera frames do not count as real phones.
   synthetic pixel checks at 288, 328 and 418 dp recovered the same transfer ID,
   filename and 513 bytes in both modes. [Run 89][qr-display-first] passed native
   integration but stopped at `flutter analyze` on all three platforms before
-  AOSP or signed upload. Fix 1 awaits `readOpticalFrame` before disposing the
-  captured image. AOSP display pending; real cameras and physical phones
-  **UNVERIFIED**.
+  AOSP or signed upload. Runs [90][abi-selection-first], [91][batch-retry-first],
+  [92][qr-display-docs] and [93][native-identity-first] inherited that one
+  warning before Flutter tests. Fix 1 (`83b96ee`) awaits `readOpticalFrame`
+  before disposing the captured image. AOSP display pending; real cameras
+  and physical phones **UNVERIFIED**.
 - [x] M2 app build `fbdd5aa`: [all four CI jobs passed][m2final]. AOSP verified
   edits in both a document tree and direct storage, checked preview preserved
   the original, and exercised all sort choices using the responsive sort
@@ -316,6 +318,14 @@ synthetic camera frames do not count as real phones.
   installed version intact. The later preview failure preceded the signed
   upload. [Evidence](android-releases.md#aosp-patched-installer-handoff).
   Physical phones **UNVERIFIED**.
+- [x] Extend the AOSP installer test with a third **Cancel** visit. Retry the
+  matching-key patch with one byte damaged in transit, require exactly the
+  same patch URL followed by the complete APK URL and verify the downloaded
+  APK while Android holds the URI. With local HTTP fixtures and Android calls
+  stubbed, 1112 → 1118 requested one 78,657,095-byte universal fallback after
+  the damaged patch, without another lookup. The result matched the signed
+  APK and the base and patch were unchanged. AOSP pending; physical phones
+  **UNVERIFIED**.
 - [x] Verify installed-base delta updates on AOSP API 35. [Run 66, `a08598e`][delta-ci]
   passed all four jobs. The app selected the x86_64 patch by its installed APK
   hash, reconstructed the [signed build 1132 APK][delta-apk] in a separate file,
@@ -357,9 +367,7 @@ synthetic camera frames do not count as real phones.
   calls. The Python producer generated seven patches from four synthetic APKs;
   each exact base selected only its matching patch and reproduced the target
   bytes. An ARMv7 base with ARM64 preferred requested only the complete ARM64
-  APK. [Run 90][abi-selection-first] inherited the [run 89][qr-display-first]
-  QR analyzer error before Flutter tests and AOSP. Flutter result pending
-  after `83b96ee`. Physical phones **UNVERIFIED**.
+  APK. Flutter result pending after `83b96ee`. Physical phones **UNVERIFIED**.
 - [x] Independently verify all four signed [build 1172 APKs][export-apk] and
   all 12 asset hashes. With seven local 1118 → 1172 test patches, cancelling
   during reconstruction cleared 1,097,728 bytes of partial output each time
@@ -522,3 +530,6 @@ repository yet; locate it before choosing the format or migration strategy.
 [fallback-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52895432590/artifacts/18302690325
 [qr-display-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52896277651
 [abi-selection-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52897016595
+[batch-retry-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52897592893
+[qr-display-docs]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52898656954
+[native-identity-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52899581446

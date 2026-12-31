@@ -30,6 +30,16 @@ Future<File> _updateFile(String sha) async => File(
   }))!,
 );
 
+// Change one byte in transit, keeping the advertised length and fixture intact.
+Stream<List<int>> _damagedPatch(File patch) async* {
+  var first = true;
+  await for (final block in patch.openRead()) {
+    if (first) block[0] ^= 1;
+    first = false;
+    yield block;
+  }
+}
+
 extension on WidgetTester {
   Future<void> waitForUpdate(
     bool Function() condition,
@@ -133,7 +143,8 @@ Future<void> verifyAndroidInstaller(
     }),
   );
   var downloads = 0, patchDownloads = 0;
-  var offerPatch = false;
+  var offerPatch = false, damagePatch = false;
+  final requests = <Uri>[];
 
   bool ready(String label) {
     final buttons = find.widgetWithText(FilledButton, label).evaluate();
@@ -170,7 +181,11 @@ Future<void> verifyAndroidInstaller(
     await returned(button);
   }
 
-  Future<void> cancelInstaller(String button, int expectedPatches) async {
+  Future<void> cancelInstaller(
+    String button,
+    int expectedPatches, {
+    int expectedDownloads = 2,
+  }) async {
     await tester.tapUpdate(button);
     await Future.wait([
       android('updater-installer-open'),
@@ -182,7 +197,7 @@ Future<void> verifyAndroidInstaller(
     expect(await apk.length(), size);
     expect((await sha256.bind(apk.openRead()).first).toString(), sha);
     expect(apk.parent.listSync().map((file) => file.path), [apk.path]);
-    expect(downloads, 2, reason: 'No extra complete APK request is allowed');
+    expect(downloads, expectedDownloads, reason: 'Unexpected APK request');
     expect(patchDownloads, expectedPatches);
     await android('updater-installer-cancel');
     await returned('Download and install');
@@ -205,6 +220,7 @@ Future<void> verifyAndroidInstaller(
   // Keep Flutter's binding and widgets in the same zone. Use fixture HTTP for
   // this test only, with the real native channel and installer.
   HttpOverrides.global = UpdateNetwork((requested) {
+    requests.add(requested);
     if (requested == _latest) {
       if (offerPatch) {
         return UpdateResponse(
@@ -216,7 +232,8 @@ Future<void> verifyAndroidInstaller(
     }
     if (offerPatch && requested.path.endsWith('.fdpatch')) {
       patchDownloads++;
-      return UpdateResponse(patch.openRead(), patch.lengthSync());
+      final bytes = damagePatch ? _damagedPatch(patch) : patch.openRead();
+      return UpdateResponse(bytes, patch.lengthSync());
     }
     if (requested == url ||
         (offerPatch && requested.pathSegments.last == name)) {
@@ -275,6 +292,18 @@ Future<void> verifyAndroidInstaller(
       'Android updater: matching-key patch $patchSize → $size bytes; verified '
       'installer handoff, no full download, protected URI and Cancel cleanup',
     );
+
+    // Retry that exact offer. After a bad patch the complete matching-key APK
+    // must still reach Android's installer, with no extra release lookup.
+    final patchUrl = requests.singleWhere((u) => u.path.endsWith('.fdpatch'));
+    requests.clear();
+    damagePatch = true;
+    await cancelInstaller('Download and install', 2, expectedDownloads: 3);
+    expect(requests, [patchUrl, patchUrl.resolve(name)]);
+    debugPrint(
+      'Android updater: damaged matching-key patch fell back to one verified '
+      '$size-byte APK; protected installer URI and Cancel cleanup passed',
+    );
   } finally {
     HttpOverrides.global = previous;
     for (final file in [fixture, patchedMetadata, patch]) {
@@ -301,15 +330,6 @@ Future<void> verifyAndroidDeltas(
   var corrupt = false;
   Stream<List<int>> Function() completeApk = () => target.openRead();
 
-  Stream<List<int>> patchBytes() async* {
-    var first = true;
-    await for (final block in patch.openRead()) {
-      if (first && corrupt) block[0] ^= 1;
-      first = false;
-      yield block;
-    }
-  }
-
   Stream<List<int>> pausedApk(Completer<void> gate) async* {
     // Let the first block reach disk. Hold the rest until the user cancels.
     const block = 64 * 1024;
@@ -327,7 +347,8 @@ Future<void> verifyAndroidDeltas(
     final name = uri.pathSegments.last;
     requests.add(name);
     if (name.endsWith('.fdpatch')) {
-      return UpdateResponse(patchBytes(), patch.lengthSync());
+      final bytes = corrupt ? _damagedPatch(patch) : patch.openRead();
+      return UpdateResponse(bytes, patch.lengthSync());
     }
     if (name == 'fossdrop-android-$_version-x86_64.apk') {
       return UpdateResponse(completeApk(), target.lengthSync());

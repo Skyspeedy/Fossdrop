@@ -441,7 +441,7 @@ def check(stage):
         adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
         print(f'Android updater Settings round trip: {stage}', flush=True)
     elif stage == 'updater-installer-open':
-        # The second visit also reconstructs and verifies the APK from a patch.
+        # The second visit reconstructs the APK; the third retries via fallback.
         updater_node('installer', label='Update', timeout=45)
         updater_node('installer', label='Cancel')
         print('Android updater opened the actual package installer', flush=True)
@@ -544,6 +544,7 @@ def exercise(server, log):
                           'receiver-offer-allow', 'receiver-stopped', 'optical-home', 'optical-return',
                           'updater-fixture', 'updater-settings-denied', 'updater-settings-granted',
                           'updater-installer-open', 'updater-installer-cancel', 'updater-installer-patch',
+                          'updater-installer-open', 'updater-installer-cancel',
                           'updater-installer-open', 'updater-installer-cancel', 'updater-delta'):
                 print(f'Waiting for Android stage: {stage}', flush=True)
                 deadline = time.monotonic() + (360 if stage == 'share' else 120)
