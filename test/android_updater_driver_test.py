@@ -1,4 +1,4 @@
-"""Fixture checks for the AOSP Settings and installer drivers; no device required."""
+"""Fixture checks for the AOSP Settings, notification and installer drivers."""
 from pathlib import Path
 import sys
 import unittest
@@ -37,6 +37,8 @@ class UpdaterDriver(unittest.TestCase):
             driver.check('home')
             driver.check('offer')
             driver.check('received')
+            driver.check('notice-home')
+            driver.check('notice-received')
             self.assertEqual((unplugged, mode), (True, '1'))
             driver.check('disabled')
             self.assertEqual((unplugged, mode), (False, '0'))
@@ -69,6 +71,50 @@ class UpdaterDriver(unittest.TestCase):
             taps = [c.args for c in calls.call_args_list if c.args[:3] == ('shell', 'input', 'tap')]
             self.assertEqual(taps, [('shell', 'input', 'tap', '60', '40')])
             self.assertEqual(calls.call_args.args, ('shell', 'input', 'keyevent', 'KEYCODE_BACK'))
+
+    def test_notification_action_requires_matching_sender_and_image_in_one_row(self):
+        ui = 'com.android.systemui'
+        name = 'notice-accept.png'
+
+        def row(sender, file, controls):
+            return ('<node package="com.android.systemui" resource-id="com.android.systemui:id/expandableNotificationRow">'
+                    + self.node('android', sender) + self.node(ui, file + ' · 73 B') + controls + '</node>')
+
+        wrong = self.node(ui, 'Accept', bounds='[1,1][20,20]')
+        decoys = [row('File from Test phone', 'other.png', wrong), row('File from Other', name, wrong), wrong]
+
+        def find(controls):
+            xml = self.hierarchy(*decoys, row('File from Test phone', name, controls))
+            return driver.offer_control(ET.fromstring(xml), name, 'Accept')
+
+        self.assertIsNone(find(self.node(ui, 'Decline') + self.node(ui, 'Accept', enabled='false')))
+        self.assertIsNone(find(wrong + wrong))
+        self.assertEqual(find(self.node(ui, **{'resource-id': 'android:id/expand_button'}))[0], 'Expand')
+        label, action = find(self.node(ui, 'Decline') + self.node(ui, 'ACCEPT'))
+        self.assertEqual((label, action.get('bounds')), ('Accept', '[10,20][110,60]'))
+
+    def test_notification_expands_then_declines_and_checks_removal(self):
+        ui = 'com.android.systemui'
+        controls = iter([self.node(ui, **{'resource-id': 'android:id/expand_button'}),
+                         self.node(ui, 'Decline', bounds='[20,100][180,160]')])
+
+        def adb(*args):
+            if args[:3] == ('shell', 'uiautomator', 'dump'):
+                return 'UI hierchary dumped to: ' + args[3]
+            if args[:2] == ('shell', 'cat'):
+                return self.hierarchy(
+                    '<node resource-id="com.android.systemui:id/expandableNotificationRow">',
+                    self.node(ui, 'File from Test phone'), self.node(ui, 'notice-decline.png · 91 B'),
+                    self.node(ui, 'Accept', bounds='[200,100][280,160]'), next(controls), '</node>')
+            return ''
+
+        with patch.object(driver, 'adb', side_effect=adb) as calls, patch.object(driver, 'notifications') as ids:
+            driver.check('notice-decline')
+            taps = [c.args[3:] for c in calls.call_args_list if c.args[:3] == ('shell', 'input', 'tap')]
+            self.assertEqual(taps, [('60', '40'), ('100', '130')])
+            self.assertEqual([c.args[0] for c in ids.call_args_list], [{1, 2, 3}, {1, 3}])
+            calls.assert_any_call('shell', 'cmd', 'statusbar', 'collapse')
+            calls.assert_any_call('shell', 'rm', '-f', driver.SHADE)
 
     def test_installer_is_observed_then_only_cancel_is_tapped(self):
         xml = self.hierarchy(

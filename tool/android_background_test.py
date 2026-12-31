@@ -23,6 +23,8 @@ FIXTURE = '000FossDropFixture'
 FILENAME = 'selection.txt'
 DOCUMENTS = f'/sdcard/{FIXTURE}'
 FONT = 'font_weight_adjustment'
+SHADE = '/data/local/tmp/fossdrop-notification.xml'
+NOTIFICATION_ROW = 'com.android.systemui:id/expandableNotificationRow'
 
 
 def installer_fixture():
@@ -80,6 +82,67 @@ def notifications(expected):
         if time.monotonic() > deadline:
             raise AssertionError(f'Expected IDs {expected}, got {active}')
         time.sleep(0.25)
+
+
+def offer_control(root, name, action):
+    """Find the requested action only inside the known AOSP fixture notification."""
+    if action not in ('Accept', 'Decline'):
+        raise ValueError(action)
+    # RemoteViews may use the posting app's package or SystemUI's. Only
+    # consider buttons in the same notification as the sender and file.
+    for row in root.iter('node'):
+        if row.get('resource-id') != NOTIFICATION_ROW:
+            continue
+        nodes = [n for n in row.iter('node') if n.get('package') in (PACKAGE, 'com.android.systemui', 'android')]
+        if not any(n.get('text') == 'File from Test phone' for n in nodes):
+            continue
+        if not any(n.get('text', '').startswith(name + ' · ') for n in nodes):
+            continue
+        if sum(n.get('text', '').startswith('File from ') for n in nodes) != 1:
+            continue
+        enabled = [n for n in nodes if n.get('enabled') == 'true']
+        buttons = [n for n in enabled if n.get('text', '').casefold() == action.casefold()]
+        if len(buttons) == 1:
+            return action, buttons[0]
+        toggles = [n for n in enabled if n.get('resource-id', '').endswith(':id/expand_button')]
+        if len(toggles) == 1 and not buttons:
+            return 'Expand', toggles[0]
+    return None
+
+
+def respond_from_shade(action):
+    name = f'notice-{action.lower()}.png'
+    notifications({1, 2, 3})
+    adb('shell', 'cmd', 'statusbar', 'expand-notifications')
+    try:
+        deadline = time.monotonic() + 25
+        expanded = False
+        seen = 'no hierarchy'
+        while time.monotonic() < deadline:
+            if 'dumped to:' in adb('shell', 'uiautomator', 'dump', SHADE):
+                root = ET.fromstring(adb('shell', 'cat', SHADE))
+                choice = offer_control(root, name, action)
+                if choice is not None:
+                    label, node = choice
+                    if label == action:
+                        tap_node(node)
+                        notifications({1, 3})  # Android removed the pending offer.
+                        print(f'Android notification: tapped {action} for {name}', flush=True)
+                        return
+                    if not expanded:
+                        tap_node(node)
+                        expanded = True
+                # Keep unrelated notification text out of the CI log.
+                rows = sum(n.get('resource-id') == NOTIFICATION_ROW for n in root.iter('node'))
+                labels = [n.get('text', '') for n in root.iter('node')]
+                seen = (f'rows={rows}, sender={"File from Test phone" in labels}, '
+                        f'filename={any(t.startswith(name) for t in labels)}, '
+                        f'action={any(t.casefold() == action.casefold() for t in labels)}')
+            time.sleep(0.25)
+        raise AssertionError(f'No {action} control for the fixture image; expanded={expanded}, {seen}')
+    finally:
+        adb('shell', 'cmd', 'statusbar', 'collapse')
+        adb('shell', 'rm', '-f', SHADE)
 
 
 def battery_saver(enabled):
@@ -201,7 +264,12 @@ def check(stage):
         adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
     elif stage == 'offer':
         notifications({1, 2})
-    elif stage == 'received':
+    elif stage == 'notice-home':
+        notifications({1, 3})
+        adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
+    elif stage in ('notice-decline', 'notice-accept'):
+        respond_from_shade('Decline' if stage == 'notice-decline' else 'Accept')
+    elif stage in ('received', 'notice-received'):
         notifications({1, 3})
         if adb('shell', 'settings', 'get', 'global', 'low_power') != '1':
             raise AssertionError('AOSP battery saver turned off during receipt')
@@ -306,7 +374,8 @@ def exercise(server, log):
                            'integration_test/sharing_test.dart'], stdout=log, stderr=subprocess.STDOUT) as test:
         updater_pid = None
         try:
-            for stage in ('share', 'photo', 'pick', 'folder', 'share-image', 'home', 'offer', 'received', 'disabled',
+            for stage in ('share', 'photo', 'pick', 'folder', 'share-image', 'home', 'offer', 'received',
+                          'notice-home', 'notice-decline', 'notice-accept', 'notice-received', 'disabled',
                           'updater-fixture', 'updater-settings-denied', 'updater-settings-granted',
                           'updater-installer-open', 'updater-installer-cancel', 'updater-delta'):
                 print(f'Waiting for Android stage: {stage}', flush=True)

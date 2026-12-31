@@ -893,6 +893,60 @@ void main() {
       session.background.didChangeAppLifecycleState(AppLifecycleState.resumed);
     }
     await session.clearRecent();
+    if (emulator) {
+      session.policy(session.peers[route.pin]!, false);
+      await session.settingsSaved;
+      offscreen = true;
+      await android('notice-home');
+      await until(
+        () => tester.binding.lifecycleState == AppLifecycleState.paused,
+        'Home before notification actions',
+      );
+      for (final action in ['decline', 'accept']) {
+        final name = 'notice-$action.png';
+        peer.call([
+          'send',
+          identity,
+          '127.0.0.1',
+          '${session.discovery.port}',
+          photo.path,
+          name,
+        ]);
+        await until(
+          () => session.requests.isNotEmpty,
+          'image notification: $action',
+        );
+        expect(session.requests.values.single.label, name);
+        expect(session.inbox, isEmpty);
+        await android('notice-$action');
+        if (action == 'decline') {
+          expect((await event('failed'))[2], contains('declined'));
+          expect(session.inbox, isEmpty);
+          expect(await folder.list().isEmpty, isTrue);
+        } else {
+          await event('sent');
+          await until(
+            () => session.inbox.isNotEmpty,
+            'notification image receipt',
+          );
+          final accepted = session.inbox.single.source;
+          expect(accepted.name, name);
+          expect(await File(accepted.path).readAsBytes(), orderedEquals(png));
+        }
+        expect(session.requests, isEmpty);
+        expect(tester.binding.lifecycleState, AppLifecycleState.paused);
+      }
+      await android('notice-received');
+      await until(
+        () => tester.binding.lifecycleState == AppLifecycleState.resumed,
+        'return after notification actions',
+      );
+      offscreen = false;
+      await session.clearRecent();
+      debugPrint(
+        'Android notification actions: declined and accepted images while paused; accepted bytes matched',
+      );
+    }
     await session.background.setEnabled(false);
     expect(session.background.enabled, isFalse);
     if (emulator) await android('disabled');

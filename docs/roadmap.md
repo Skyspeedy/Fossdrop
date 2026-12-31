@@ -154,6 +154,12 @@ synthetic camera frames do not count as real phones.
   ongoing notification, incoming-file alerts and receipt with battery saver on.
   Changing the notification category and granting the battery exemption are
   **UNVERIFIED** on physical phones.
+- [x] Add an AOSP notification-shade test for declining and accepting image
+  offers while FossDrop is paused under Battery Saver. Eight host-driver tests
+  passed locally, including matching the sender, image and action in one row,
+  expanding the notification and checking its removal. Native loopback verified
+  rejection left the inbox empty and acceptance preserved the image bytes.
+  AOSP actions pending; physical phones **UNVERIFIED**.
 - [x] Accept shared text from paired devices by default, with a persistent
   opt-out. Local native integration passed default acceptance, opt-out, invalid
   text rejection and continued prompts for ordinary `.txt` files. All eight
