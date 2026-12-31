@@ -177,9 +177,11 @@ synthetic camera frames do not count as real phones.
 - [x] Address the separate AOSP QR test failure in [run 94][qr-viewport-job].
   Runs [95][text-retention-job], [96][fallback-route-job] and [97][legacy-docs-job]
   used the identical test and also read zero monochrome blocks before Home.
-  Fix 1 (`857b3b0`) scrolls the QR square into view and waits for its painter,
-  then checks the caption and decodes the pixels. All six synthetic cases
-  passed. AOSP retest pending; real cameras and physical phones **UNVERIFIED**.
+  [Run 98][qr-recovery-job] passed on the first fix (`857b3b0`): scroll the
+  square into view and wait for its painter before checking the caption. With
+  no peers, AOSP recovered the name, transfer ID and all 513 bytes from each
+  mode's displayed pixels. Pause survived Home, return and switching to
+  multicolour. Real cameras and physical phones **UNVERIFIED**.
 - [x] M2 app build `fbdd5aa`: [all four CI jobs passed][m2final]. AOSP verified
   edits in both a document tree and direct storage, checked preview preserved
   the original, and exercised all sort choices using the responsive sort
@@ -228,14 +230,14 @@ synthetic camera frames do not count as real phones.
   Decline left the inbox empty; re-enabling the switch allowed automatic
   receipt of all 35 UTF-8 bytes. The separate Android upgrade preview failed
   before signed upload. Physical phones **UNVERIFIED**.
-- [x] Extend signed-upgrade testing to turn off **Auto-accept shared text**
-  only on the first install. Before and after each replacement, check the
-  switch and decline an actual `Shared text.txt` offer, then accept the same
-  bytes as an ordinary `.txt` file. All 15 host-driver tests passed. Native
-  loopback with simulated UI and ADB verified three declines, three exact files
-  and reuse of the same peer across two engine restarts. [Run 95][text-retention-job]
-  passed the driver tests but stopped at file QR before the first signed
-  install. Signed AOSP result pending; physical phones **UNVERIFIED**.
+- [x] [Run 98, `857b3b0`][qr-recovery-ci] passed all four jobs. On AOSP,
+  **Auto-accept shared text** was turned off once. On universal 1195, x86_64
+  1196 and universal 1196, `Shared text.txt` prompted and was declined, then
+  an ordinary file with the same bytes was accepted from the original Linux
+  peer. Both replacements kept `firstInstallTime`, Dark, Ocean and the full
+  `original.txt` preview. [Signed build 1196][qr-recovery-apk] expires
+  14 January 2027 at 05:27:13 UTC. [Verified hashes and sizes](android-releases.md#signed-build-1196--ci-only).
+  Physical phones **UNVERIFIED**.
 - [x] Create the persistent Android signing key and configure both GitHub Actions
   secrets. See [backup and restore](android-releases.md).
 - [x] Complete the pre-publication privacy audit (snapshot `af275f6`). No
@@ -336,8 +338,12 @@ synthetic camera frames do not count as real phones.
   the damaged patch, without another lookup. The result matched the signed
   APK and the base and patch were unchanged. [Run 96][fallback-route-ci] and
   [docs-only run 97][legacy-docs-ci] stopped before the first installer visit.
-  [Run evidence](android-releases.md#subsequent-updates-from-universal-and-standalone-apks).
-  AOSP fallback handoff pending; physical phones **UNVERIFIED**.
+  [Run 98][qr-recovery-job] verified all three real installer visits: retained
+  APK, patch alone, then the damaged patch and exactly one verified
+  43,239,809-byte fallback without a new lookup. Each protected the URI until
+  **Cancel**, emptied the cache and kept the installed version. The separate
+  damaged 29,798,903-byte x86_64 fallback was rejected. [Evidence](android-releases.md#signed-build-1196--ci-only).
+  Physical phones **UNVERIFIED**.
 - [x] Distinguish the three installer visits in live AOSP logs. The driver
   records completed steps only after the emulator handshake. Flutter reports
   the protected URI, cache cleanup and request counts per route. All 15 local
@@ -381,11 +387,10 @@ synthetic camera frames do not count as real phones.
   all four targets left empty staging on failure. Cancellation skipped fallback;
   retrying the interrupted offer without another lookup recovered the exact
   signed APK. Android calls were stubbed; physical phones **UNVERIFIED**.
-- [x] Add AOSP checks for a valid matching-key APK presented with the wrong
-  digest or the wrong newer version. Each must fail the native identity check
-  and delete the staged copy before Settings. A stubbed Dart channel verified
-  two distinct mismatches with byte-identical copies. Native results pending;
-  physical phones **UNVERIFIED**.
+- [x] [Run 98][qr-recovery-job] verified that Android's native identity check
+  rejected a valid matching-key APK with a wrong digest and, separately, the
+  wrong newer version. Each staged copy was deleted before Settings without
+  Dart cleanup. Physical phones **UNVERIFIED**.
 - [x] Exercise a second update with universal and standalone bases sharing a
   version code. All nine local Dart updater tests passed with stubbed Android
   calls. The Python producer generated seven patches from four synthetic APKs;
@@ -567,3 +572,6 @@ repository yet; locate it before choosing the format or migration strategy.
 [fallback-route-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52903836316/job/163784759006
 [legacy-docs-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52904522969
 [legacy-docs-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52904522969/job/163787018122
+[qr-recovery-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52905888985
+[qr-recovery-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52905888985/job/163791475013
+[qr-recovery-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52905888985/artifacts/18305927971

@@ -74,7 +74,7 @@ All APK variants use the existing signing key and the **same version code**.
 CI verifies package, version, certificate and native ABI contents. The AOSP
 upgrade test covers universal → newer ABI → same-version universal installation
 while retaining the saved appearance, first-install time, inbox text and
-pairing. See [the signed upgrade results](#signed-build-1172--ci-only).
+pairing. See [the signed upgrade results](#signed-build-1196--ci-only).
 
 Publish all desired assets unchanged from the same successful CI artifact, only
 with owner approval. Confirm GitHub exposes a `sha256:` digest for each APK and
@@ -273,6 +273,76 @@ patch fallback, cancellation and automatic cleanup also passed. The later
 signed-upgrade test stopped at the inbox preview, so this run has no signed
 Android artifact. Neither private patch represents public update savings.
 Physical phones remain **UNVERIFIED**.
+
+## Signed build 1196 — CI only
+
+[Run 98][qr-recovery-ci] (`857b3b0`, 31 December 2026) passed all four jobs.
+[Download signed `android-98`][qr-recovery-apk] with GitHub sign-in before
+**14 January 2027 at 05:27:13 UTC**. Extract one matching standalone APK or
+the universal `fossdrop-android-1196.apk`. Public v0.5.1 remains build 1112.
+Physical phones and real cameras **UNVERIFIED**.
+
+### Installer, fallback and cleanup
+
+The [AOSP API 35 job][qr-recovery-job] used local HTTP fixtures and the real
+Android installer. Before Settings, Android rejected two byte-identical copies
+of a valid matching-key profile APK, one with the wrong expected SHA-256 and
+one with the wrong expected version. Native code removed each staged copy.
+
+The emulator log records exactly three installer visits, each ending with
+**Cancel**. On each visit cleanup refused to remove the file backing the URI,
+its size and SHA-256 matched, and returning left `cache/updates` empty and the
+installed version unchanged.
+
+1. **Complete APK:** Permission denial cleared the first download. Granting
+   permission retained the second. **Open installer** reused the verified APK.
+2. **Patch:** One private 14,448,297-byte patch rebuilt the 43,239,809-byte
+   profile APK without another complete download.
+3. **Fallback:** Retrying the same offer requested the same patch, damaged in
+   transit, then exactly one complete 43,239,809-byte APK. No new lookup ran.
+
+A separate 12,294,300-byte patch rebuilt the release-signed x86_64 APK. The
+debug installation rejected the different signer. Corrupt-patch fallback,
+manual lookup and displayed sizes passed. Cancelling a partial fallback cleared
+staging. Retrying with a damaged final byte in the full 29,798,903-byte APK
+left the cache empty, the installed hash intact and retry enabled. A live
+64 KiB partial survived activity recreation and force-stop, then disappeared
+on relaunch. Package replacement cleared the cache before reopening too.
+
+### Signed upgrades and sharing
+
+Universal 1195 → x86_64 1196 → universal 1196 used in-place replacements and
+one pairing with a Linux peer. **Auto-accept shared text** was disabled only
+on 1195. At all three stages the switch was off, `Shared text.txt` prompted
+and was declined, and the same bytes were accepted as an ordinary text file.
+After each replacement `firstInstallTime`, Dark and Ocean were unchanged and
+the `original.txt` preview matched the entire text `Retained FossDrop fixture`.
+
+Android, Linux and Windows passed subsequent-update ABI selection and batch
+retry. **Cancel remaining** kept the first offer live; **Resume** waited for a
+peer and only the retried 300,007 bytes arrived. On AOSP, cancelling **Save a
+copy** wrote nothing; the successful export retained all bytes after inbox
+cleanup. **Largest first** survived process restart. After peer removal, both
+monochrome and multicolour QR display pixels yielded the same transfer ID,
+filename and all 513 bytes. Pause survived Home and return.
+
+### Distributed build 1196 sizes
+
+Bytes in the signed artifact, separate from the private installer fixtures:
+
+| Target | Complete APK | Patch from universal 1112 | Patch from universal 1195 |
+| --- | ---: | ---: | ---: |
+| Universal | 78,657,091 | 9,492,714 | 17,425 |
+| ARM64 | 28,013,052 | 3,738,638 | 14,740 |
+| ARMv7 | 23,293,038 | 4,030,193 | 14,609 |
+| x86-64 | 29,798,903 | 3,773,220 | 14,820 |
+
+CI reconstructed all eight signed targets. Build 1112 cannot apply patches;
+1195 used the same source as 1196. An independent download matched GitHub's
+ZIP SHA-256 `8fd5ba13840a705f02528eafcdd03cb4e32c0d6506ab9f3909a65a7b0607f6e9`,
+all 12 asset sizes and hashes, and the expected native ABIs. Android `apksig`
+verified all four APKs against the pinned certificate. Universal APK SHA-256:
+`51c7c8ede12b5d395b6b5d2ae50ed1b268ce02535170eea19130444aff707bd8`.
 
 ## Signed build 1172 — CI only
 
@@ -585,3 +655,6 @@ remain outstanding.
 [fallback-route-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52903836316/job/163784759006
 [legacy-docs-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52904522969
 [legacy-docs-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52904522969/job/163787018122
+[qr-recovery-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52905888985
+[qr-recovery-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52905888985/job/163791475013
+[qr-recovery-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52905888985/artifacts/18305927971
