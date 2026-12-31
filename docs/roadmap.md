@@ -101,10 +101,10 @@ synthetic camera frames do not count as real phones.
   waited for a device choice and delivered the original 73 PNG bytes after
   approval. The later signed-upgrade check failed before artifact upload.
   Physical phones **UNVERIFIED**.
-- [x] Extend the Android `ACTION_SEND` text test to remove one selection,
-  share again, choose the peer, verify UTF-8 bytes and check that both draft
-  folders disappear. Local native loopback received all 25 bytes from the
-  second simulated intent. AOSP pending; physical phones **UNVERIFIED**.
+- [x] [Run 84][appearance-job] verified `ACTION_SEND` text on AOSP. Removing
+  the first selection sent nothing. The second waited for a peer choice,
+  delivered all 25 UTF-8 bytes and left neither draft folder on disk.
+  Physical phones **UNVERIFIED**.
 - [x] Exercise **Save a copy** on an incoming 300,007-byte file. The emulator
   test cancels once, then saves through DocumentsUI and checks the bytes again
   after clearing the private inbox. Fourteen local driver tests passed, including
@@ -144,15 +144,13 @@ synthetic camera frames do not count as real phones.
   colour independently on each installation. `test/appearance_test.dart`
   covers the live preview and preference restoration. Physical-phone behaviour
   is **UNVERIFIED**.
-- [x] Extend the native sharing test to open the actual app, select Light,
-  Ocean and Dark, and compare the restored colours on Home, receive prompts
-  and Android Files. Test System against Android light → dark → light and
-  check both Dark and Ocean after each signed upgrade. Local loopback passed
-  one pairing and three transfers with Android UI and settings simulated.
-  [Run 81][appearance-first] found the Light label but could not hit-test
-  the text on Android, Linux or Windows. The driver now targets its enabled
-  `ChoiceChip` and verifies selection. Integration pending; physical phones
-  **UNVERIFIED**.
+- [x] [Run 84, `708e7fb`][appearance-ci] and [run 85, `bc61ab1`][png-ci]
+  passed all four jobs. Android, Linux and Windows selected Light, Ocean and
+  Dark, checked the file prompt, restarted the session and verified Dark Ocean
+  on Home and the text prompt. AOSP also checked Files and System following
+  light → dark → light with Ocean retained. Tapping the enabled `ChoiceChip`
+  fixed the [run 81][appearance-first] Light label failure inherited by runs
+  82–83. Physical phones **UNVERIFIED**.
 - [x] Show the selection tick in place of the mode icon so they cannot overlap.
   Dart formatting and diff checks passed. Physical-phone appearance is
   **UNVERIFIED**.
@@ -169,22 +167,25 @@ synthetic camera frames do not count as real phones.
   accessible locations, and inline image thumbnails. [AOSP CI][signer-ci]
   opened the system photo picker, checked recent picks after removing a grant,
   and verified an inline thumbnail. Physical-phone behaviour is **UNVERIFIED**.
-- [x] Extend AOSP coverage to open and close a PNG preview in both storage
-  modes, require the decoded thumbnail to be disposed and check temporary
-  copy cleanup. Locally verified the fixture's 2 × 2 dimensions, PNG CRCs
-  and 73-byte SHA-256 input. Emulator pending; phones **UNVERIFIED**.
+- [x] [Run 85][png-job] verified that closing the PNG preview disposed both
+  2 × 2 images. Only the granted folder created a temporary copy; its SHA-256
+  matched the 73-byte original and it disappeared on close. Direct storage
+  left staging untouched. The shared original also matched the fixture digest
+  `97a3a410c9bca540512251c37ce63982edccbed54c6f2e1d06ec717b9f753e29` and
+  reached the peer byte-for-byte. Physical phones **UNVERIFIED**.
 - [x] Add **Ongoing notification** and **Unrestricted battery** controls for
   Android background receiving. [AOSP CI][m2signed] verified the default
   ongoing notification, incoming-file alerts and receipt with battery saver on.
   Changing the notification category and granting the battery exemption are
   **UNVERIFIED** on physical phones.
-- [x] Exercise **Ongoing notification** and **Unrestricted battery** in the
-  emulator driver. Check the incoming alert separately while the ongoing
-  category is off, then re-enable it, restart receiving and verify file bytes
-  after the exemption grant. [Run 82][receiver-first] passed analysis and
-  13 host-driver tests on all three platforms, including rejection of wrong
-  apps, categories and unrelated switches. It inherited run 81's Light tap
-  failure before reaching Settings. Emulator pending; phones **UNVERIFIED**.
+- [x] [Run 84][appearance-job] and [run 85][png-job] exercised the real AOSP
+  **Unrestricted battery** and **Ongoing notification** controls. After denying
+  the exemption and disabling only the ongoing category, the paused app still
+  posted an incoming-file alert. Decline left the inbox empty. After restoring
+  the category, restarting receiving and granting the exemption, both alerts
+  appeared and Accept delivered all 300,007 bytes. The driver verified the
+  exemption state and removed the grant. [Run 82][receiver-first] also passed
+  the 13 host-driver tests. Physical phones **UNVERIFIED**.
 - [x] [Run 74, `473e2e6`][notification-ci] verified SystemUI **Decline** and
   **Accept** on AOSP while FossDrop was paused under Battery Saver. Decline
   left the inbox empty, Accept preserved the image bytes and the offer ID
@@ -229,6 +230,13 @@ synthetic camera frames do not count as real phones.
   receive prompt. [Runs 73][upgrade-first]–[76][text-policy-ci] stopped reading
   the preview. [Run 77][upgrade-preview] showed the accessibility container
   covered both panels. Targeting the bottom inbox tile fixed the tap.
+- [x] Verify **Ocean** alongside Dark mode, first-install time, full inbox
+  preview and Linux-peer reuse after **each** signed replacement on AOSP.
+  [Build 1168][appearance-apk] (1167 → x86_64 1168 → universal 1168) expires
+  14 January 2027 at 02:47:18 UTC. [Build 1170][png-apk] (1169 → x86_64
+  1170 → universal 1170) expires 14 January 2027 at 03:08:16 UTC. Both passed
+  the updater and interruption checks. [Signed artifacts and measured sizes](android-releases.md#signed-builds-1168-and-1170--ci-only).
+  Physical phones **UNVERIFIED**.
 - [x] Publish owner-approved [v0.5.1 / Android build 1112][release] from
   `5e655f7` on 30 December 2026. All four jobs in [CI][release-ci] passed,
   including the signed 1111 → 1112 upgrade. The published APK matches the
@@ -444,3 +452,9 @@ repository yet; locate it before choosing the format or migration strategy.
 [retention-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52880762091/artifacts/18296420885
 [appearance-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52882064199
 [receiver-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52884066990
+[appearance-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52886482987
+[appearance-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52886482987/job/163727829554
+[appearance-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52886482987/artifacts/18298307287
+[png-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52888590607
+[png-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52888590607/job/163734806697
+[png-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52888590607/artifacts/18300026225

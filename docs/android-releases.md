@@ -74,7 +74,7 @@ All APK variants use the existing signing key and the **same version code**.
 CI verifies package, version, certificate and native ABI contents. The AOSP
 upgrade test covers universal → newer ABI → same-version universal installation
 while retaining the saved appearance, first-install time, inbox text and
-pairing. See [the signed build 1160 test](#verified-updater-build-1160--ci-only).
+pairing. See [the signed upgrade results](#signed-builds-1168-and-1170--ci-only).
 
 Publish all desired assets unchanged from the same successful CI artifact, only
 with owner approval. Confirm GitHub exposes a `sha256:` digest for each APK and
@@ -230,6 +230,46 @@ patch fallback, cancellation and automatic cleanup also passed. The later
 signed-upgrade test stopped at the inbox preview, so this run has no signed
 Android artifact. Neither private patch represents public update savings.
 Physical phones remain **UNVERIFIED**.
+
+## Signed builds 1168 and 1170 — CI only
+
+All four jobs passed in both runs on 31 December 2026. The signed artifacts
+require GitHub sign-in. Extract one standalone APK for the device or the
+universal APK. Public v0.5.1 remains build 1112. Phones **UNVERIFIED**.
+
+| Run | AOSP in-place installs | Signed artifact | Expires (UTC) |
+| --- | --- | --- | --- |
+| [84, `708e7fb`][appearance-ci] | universal 1167 → x86_64 1168 → universal 1168 | [android-84][appearance-apk] | 14 January 2027, 02:47:18 |
+| [85, `bc61ab1`][png-ci] | universal 1169 → x86_64 1170 → universal 1170 | [android-85][png-apk] | 14 January 2027, 03:08:16 |
+
+The [run 84][appearance-job] and [run 85][png-job] Android jobs verified the
+pinned certificate. After **each** replacement, the signed app retained Dark
+mode, Ocean, `firstInstallTime` and the complete `original.txt` preview. A new
+transfer from the original Linux peer succeeded without pairing again.
+
+Both AOSP jobs also verified manual size reporting, permission denial/grant,
+verified APK reuse, matching-key patch handoff, different-signer rejection,
+corrupt-patch fallback and cancellation. Both installer visits used **Cancel**
+and kept the APK readable until Android returned. The 64 KiB partial survived
+activity recreation and force-stop, then cleared on relaunch. Separate package
+replacement and cold-launch cleanup passed. **Largest first** survived restart.
+
+Build 1170 distributed sizes, in bytes:
+
+| Target | Complete APK | Patch from universal 1112 | Patch from universal 1169 |
+| --- | ---: | ---: | ---: |
+| Universal | 78,657,091 | 9,492,727 | 17,436 |
+| ARM64 | 28,013,052 | 3,738,638 | 14,760 |
+| ARMv7 | 23,293,038 | 4,030,202 | 14,622 |
+| x86-64 | 29,798,903 | 3,773,234 | 14,832 |
+
+CI applied all eight patches and matched the four signed APKs. An independent
+download matched all 12 sizes and hashes in `download-sizes.json` and GitHub's ZIP SHA-256
+`f25966749ee57af6c124e5cb403caf6e84496521fca5659d9823ce3912990173`.
+Universal `fossdrop-android-1170.apk` SHA-256:
+`c7742586b37e937ddfc61a29c39ed357d99f1157f7ae0108b252058a93b6dd6e`.
+Build 1112 cannot apply patches itself. Build 1169 used the same source;
+its small patches are not a forecast for future releases.
 
 ## Verified updater build 1160 — CI only
 
@@ -409,3 +449,9 @@ remain outstanding.
 [retention-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52880762091
 [retention-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52880762091/job/163708624085
 [retention-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52880762091/artifacts/18296420885
+[appearance-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52886482987
+[appearance-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52886482987/job/163727829554
+[appearance-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52886482987/artifacts/18298307287
+[png-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52888590607
+[png-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52888590607/job/163734806697
+[png-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52888590607/artifacts/18300026225
