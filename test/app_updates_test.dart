@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import 'dart:convert';
 import 'dart:io';
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:fossdrop/app_updates.dart';
+
+import '../integration_test/update_http.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -153,7 +154,8 @@ void main() {
     late List<int> target;
     late String sourceSha;
     late String patchName;
-    late _Overrides overrides;
+    late UpdateNetwork overrides;
+    final disconnect = <String>{};
     const prefix =
         'https://github.com/Skyspeedy/Fossdrop/releases/download/v0.5.1/';
     const splitName = 'fossdrop-android-1234-arm64-v8a.apk';
@@ -198,12 +200,24 @@ void main() {
       responses = {'$prefix$splitName': target};
       requests = [];
       supportedAbis = ['arm64-v8a'];
-      overrides = _Overrides((url) {
+      disconnect.clear();
+      overrides = UpdateNetwork((url) {
         requests.add(url.toString());
         final data = url.host == 'api.github.com'
             ? utf8.encode(jsonEncode(json))
             : responses[url.toString()];
-        return _Response(data ?? const [], status: data == null ? 404 : 200);
+        if (data == null) {
+          return UpdateResponse(const Stream.empty(), 0, statusCode: 404);
+        }
+        Stream<List<int>> interrupted() async* {
+          yield data.sublist(0, data.length ~/ 2);
+          throw const SocketException('Fixture connection lost');
+        }
+
+        final stream = disconnect.contains(url.toString())
+            ? interrupted()
+            : Stream.value(data);
+        return UpdateResponse(stream, data.length);
       });
       setPatch(
         gzip.encode([
@@ -415,6 +429,55 @@ void main() {
         expect(Directory('${dir.path}/updates').listSync(), isEmpty);
       },
     );
+    test('mid-stream failures respect cancellation and allow retry', () async {
+      final updates = AndroidUpdates();
+      final release = await check(updates);
+      final before = await source.readAsBytes();
+      final cache = Directory('${dir.path}/updates');
+      final patch = '$prefix$patchName', apk = '$prefix$splitName';
+      disconnect.addAll([patch, apk]);
+      requests.clear();
+
+      // A stream error following a user's cancellation must not start fallback.
+      final token = UpdateCancellation();
+      await expectLater(
+        network(
+          () => updates.download(
+            release,
+            (_) => token.cancel(),
+            cancellation: token,
+          ),
+        ),
+        throwsA(isA<UpdateCancelled>()),
+      );
+      expect(requests, [patch]);
+      expect(cache.listSync(), isEmpty);
+
+      // Without cancellation, both responses drop after writing half the file.
+      requests.clear();
+      final progress = <double>[];
+      await expectLater(
+        network(() => updates.download(release, progress.add)),
+        throwsA(isA<SocketException>()),
+      );
+      expect(requests, [patch, apk]);
+      expect(progress, [
+        for (final size in [release.patch!.size, release.size])
+          (size ~/ 2) / size,
+      ]);
+      expect(cache.listSync(), isEmpty);
+      expect(await source.readAsBytes(), before);
+
+      // Keep the patch broken. Retry the same offer without another lookup.
+      requests.clear();
+      disconnect.remove(apk);
+      await network(() => updates.download(release, (_) {}));
+      expect(requests, [patch, apk]);
+      final staged = cache.listSync().single as File;
+      expect(staged.uri.pathSegments.last, 'verified.apk');
+      expect(await staged.readAsBytes(), target);
+      expect(await source.readAsBytes(), before);
+    });
     test(
       'failed full download and installer failure remove the cached APK',
       () async {
@@ -437,62 +500,4 @@ void main() {
       },
     );
   });
-}
-
-class _Overrides extends HttpOverrides {
-  _Overrides(this.response);
-  final _Response Function(Uri) response;
-  @override
-  HttpClient createHttpClient(SecurityContext? context) => _Client(response);
-}
-
-class _Client implements HttpClient {
-  _Client(this.response);
-  final _Response Function(Uri) response;
-  @override
-  Future<HttpClientRequest> getUrl(Uri url) async => _Request(response(url));
-  @override
-  void close({bool force = false}) {}
-  @override
-  dynamic noSuchMethod(Invocation invocation) => null;
-}
-
-class _Request implements HttpClientRequest {
-  _Request(this.response);
-  final _Response response;
-  @override
-  final HttpHeaders headers = _Headers();
-  @override
-  Future<HttpClientResponse> close() async => response;
-  @override
-  dynamic noSuchMethod(Invocation invocation) => null;
-}
-
-class _Headers implements HttpHeaders {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => null;
-}
-
-class _Response extends Stream<List<int>> implements HttpClientResponse {
-  _Response(this.bytes, {this.status = 200});
-  final List<int> bytes;
-  final int status;
-  @override
-  int get statusCode => status;
-  @override
-  int get contentLength => bytes.length;
-  @override
-  StreamSubscription<List<int>> listen(
-    void Function(List<int>)? onData, {
-    Function? onError,
-    void Function()? onDone,
-    bool? cancelOnError,
-  }) => Stream.value(bytes).listen(
-    onData,
-    onError: onError,
-    onDone: onDone,
-    cancelOnError: cancelOnError,
-  );
-  @override
-  dynamic noSuchMethod(Invocation invocation) => null;
 }

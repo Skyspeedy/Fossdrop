@@ -464,6 +464,16 @@ below. Equal and newer installs got no offer. Missing or duplicate universal
 APKs were rejected without downloading an asset. HTTP and Android calls were
 stubbed; physical phones **UNVERIFIED**.
 
+**Interrupted network responses.** A separate local test used the current
+Dart updater with 1112 as the base file and all four signed 1118 targets.
+Cancelling a patch made no complete request. Without cancellation, the HTTP
+fixture dropped the patch and then the selected complete APK halfway through
+each response. For example, the x86_64 partials reached 1,886,599 and
+14,899,453 bytes on disk. Every failure left staging empty. Retrying the same
+offer with the patch still interrupted fetched one complete APK, matched its
+signed size and SHA-256 and left the base intact. No second lookup was needed.
+Android calls were stubbed; physical phones **UNVERIFIED**.
+
 APK SHA-256 values:
 
 - Universal `fossdrop-android-1118.apk`:

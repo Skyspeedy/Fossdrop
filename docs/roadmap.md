@@ -366,6 +366,11 @@ synthetic camera frames do not count as real phones.
   unchanged and **Download and install** enabled. [Signed build 1176][fallback-apk]
   expires 14 January 2027 at 03:59:00 UTC. [Evidence](android-releases.md#aosp-rejection-of-a-damaged-complete-apk).
   Physical phones **UNVERIFIED**.
+- [x] Verify mid-stream network failure during both patch and fallback. All ten
+  local Dart updater tests passed. With [signed 1112 → 1118 fixtures](android-releases.md#verified-updater-build-1118--ci-only),
+  all four targets left empty staging on failure. Cancellation skipped fallback;
+  retrying the interrupted offer without another lookup recovered the exact
+  signed APK. Android calls were stubbed; physical phones **UNVERIFIED**.
 - [x] Add AOSP checks for a valid matching-key APK presented with the wrong
   digest or the wrong newer version. Each must fail the native identity check
   and delete the staged copy before Settings. A stubbed Dart channel verified

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// In-memory HTTP routing shared by the disposable AOSP test entry points.
+// In-memory HTTP routing for updater tests and the disposable AOSP entry points.
 import 'dart:async';
 import 'dart:io';
 
@@ -38,12 +38,16 @@ class _Headers implements HttpHeaders {
 }
 
 class UpdateResponse extends Stream<List<int>> implements HttpClientResponse {
-  UpdateResponse(this.stream, this.contentLength);
+  UpdateResponse(
+    this.stream,
+    this.contentLength, {
+    this.statusCode = HttpStatus.ok,
+  });
   final Stream<List<int>> stream;
   @override
   final int contentLength;
   @override
-  int get statusCode => HttpStatus.ok;
+  final int statusCode;
   @override
   StreamSubscription<List<int>> listen(
     void Function(List<int>)? onData, {
