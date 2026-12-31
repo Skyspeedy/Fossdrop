@@ -101,7 +101,7 @@ def send_to_android(peer, pin, port, path):
     local = adb('forward', 'tcp:0', 'tcp:' + port)
     try:
         job, = peer.call('send', pin, '127.0.0.1', local, path, path.name)
-        find_node('Text from Upgrade peer?')
+        find_node('Text from Upgrade peer')
         find_node(path.name)
         tap(find_node('Accept'))
         peer.wait('sent', job, timeout=20)

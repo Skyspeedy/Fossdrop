@@ -96,11 +96,11 @@ synthetic camera frames do not count as real phones.
   exercises the foreground service, notifications and a share intent. Closed
   here means the UI is away, or the desktop window is in the tray; physical
   Android lock screen, battery policy and share-sheet behaviour are **UNVERIFIED**.
-- [x] Add an Android `ACTION_SEND` image-and-caption scenario using the
-  existing DocumentsUI grant. Check that the image is selected, wait for a
-  device choice and compare the received PNG to the original. Local checks
-  passed the URI and fixture hash with mocked ADB and verified all 73 bytes via
-  native loopback. AOSP result pending; physical phones **UNVERIFIED**.
+- [x] [Run 72, `f63fe92`][share-image] verified `ACTION_SEND` using the existing
+  DocumentsUI grant on AOSP. FossDrop selected the image over its caption,
+  waited for a device choice and delivered the original 73 PNG bytes after
+  approval. The later signed-upgrade check failed before artifact upload.
+  Physical phones **UNVERIFIED**.
 - [x] Implement built-in browsing, folder search, sorting, details, preview,
   multi-select and sharing. Add a **Files** shortcut below **Send** on Android
   and cover both entry points in [AOSP integration CI][files].
@@ -178,8 +178,11 @@ synthetic camera frames do not count as real phones.
   an ordinary text file, then check its contents in **Recently received** and
   send again to the same Android identity after each APK replacement. Local
   native loopback passed one pairing and three verified transfers with Android
-  UI, forwarding and preference restoration simulated. Signed AOSP result
-  pending; physical phones **UNVERIFIED**.
+  UI, forwarding and preference restoration simulated. [Run 71][upgrade-pair]
+  and [run 72][share-image] matched the pairing displays and paired successfully,
+  then stopped before either upgrade. Both used the same incorrect text-offer
+  title. First fix: match **Text from Upgrade peer** exactly; only the pairing
+  prompt ends in `?`. AOSP retention pending; physical phones **UNVERIFIED**.
 - [x] Publish owner-approved [v0.5.1 / Android build 1112][release] from
   `5e655f7` on 30 December 2026. All four jobs in [CI][release-ci] passed,
   including the signed 1111 → 1112 upgrade. The published APK matches the
@@ -366,3 +369,5 @@ repository yet; locate it before choosing the format or migration strategy.
 [picker-batch-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52799722378/artifacts/18262581913
 [storage-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52801957422
 [storage-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52801957422/artifacts/18263153700
+[upgrade-pair]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52807222054/job/163459486323
+[share-image]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52808720103/job/163464627817
