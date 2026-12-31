@@ -258,6 +258,24 @@ class UpdaterDriver(unittest.TestCase):
             taps = [c.args for c in calls.call_args_list if c.args[:3] == ('shell', 'input', 'tap')]
             self.assertEqual(taps, [('shell', 'input', 'tap', '60', '40')])
 
+    def test_signed_text_opt_out_is_changed_only_before_the_first_install_replacement(self):
+        def home(checked):
+            return [ET.fromstring(self.node(upgrade.PACKAGE, checkable='true', checked=value,
+                                            bounds=bounds, **{'content-desc': label + '\nSubtitle'}))
+                    for label, value, bounds in [
+                        ('Background receiving', 'true', '[10,10][300,100]'),
+                        ('Auto-accept shared text', checked, '[10,240][300,340]'),
+                    ]]
+
+        with patch.object(upgrade, 'screen', side_effect=[home('true'), home('false'),
+                                                         home('false'), home('true')]), \
+                patch.object(upgrade, 'adb') as adb:
+            upgrade.check_text_opt_out(initial=True)
+            upgrade.check_text_opt_out(initial=False)
+            with self.assertRaisesRegex(AssertionError, 'opt-out was lost'):
+                upgrade.check_text_opt_out(initial=False)
+            adb.assert_called_once_with('shell', 'input', 'tap', '155', '290')
+
     def test_retained_preview_requires_the_complete_original_text(self):
         def preview(*labels):
             return upgrade.retained_preview([ET.Element('node', {'content-desc': label}) for label in labels])

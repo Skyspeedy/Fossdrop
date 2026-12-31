@@ -104,13 +104,39 @@ def pair_host(peer):
     return paired[2]
 
 
+def check_text_opt_out(*, initial):
+    # Change the default once. Never repair a lost preference after an upgrade.
+    def toggle():
+        node = find_node('Auto-accept shared text', by_line=True, scroll=True)
+        assert node.get('enabled') == node.get('checkable') == 'true'
+        return node
+
+    if initial:
+        switch = toggle()
+        assert switch.get('checked') == 'true', 'Expected shared text on by default'
+        tap(switch)
+    assert toggle().get('checked') == 'false', 'Shared text opt-out was lost'
+
+
 def send_to_android(peer, pin, port, path):
     # The port can change on every restart. Always reuse the original peer pin.
     local = adb('forward', 'tcp:0', 'tcp:' + port)
-    try:
-        job, = peer.call('send', pin, '127.0.0.1', local, path, path.name)
+
+    def offer(name):
+        job, = peer.call('send', pin, '127.0.0.1', local, path, name)
         find_node('Text from Upgrade peer')
-        find_node(path.name)
+        find_node(name)
+        return job
+
+    try:
+        # Only the exact shared-text wire name uses the text preference. Send
+        # the same bytes again as an ordinary file to check both paths.
+        shared = offer('Shared text.txt')
+        tap(find_node('Decline'))
+        failure = peer.wait('failed', shared, timeout=20)
+        assert 'declined' in failure[2], failure
+        print(f'Signed Android {path.stem}: shared text prompted with opt-out and was declined', flush=True)
+        job = offer(path.name)
         tap(find_node('Accept'))
         peer.wait('sent', job, timeout=20)
     finally:
@@ -183,6 +209,7 @@ def verify_data(peer, root, pin, stage):
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')  # Appearance → home
     find_node('appearance-settings', attribute='resource-id')
     port = listener_port()
+    check_text_opt_out(initial=pin is None)
     path = root / (stage + '.txt')
     if pin is None:
         pin = pair_host(peer)

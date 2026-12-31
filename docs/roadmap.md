@@ -221,6 +221,13 @@ synthetic camera frames do not count as real phones.
   Decline left the inbox empty; re-enabling the switch allowed automatic
   receipt of all 35 UTF-8 bytes. The separate Android upgrade preview failed
   before signed upload. Physical phones **UNVERIFIED**.
+- [x] Extend signed-upgrade testing to turn off **Auto-accept shared text**
+  only on the first install. Before and after each replacement, check the
+  switch and decline an actual `Shared text.txt` offer, then accept the same
+  bytes as an ordinary `.txt` file. All 15 host-driver tests passed. Native
+  loopback with simulated UI and ADB verified three declines, three exact files
+  and reuse of the same peer across two engine restarts. Signed AOSP result
+  pending; physical phones **UNVERIFIED**.
 - [x] Create the persistent Android signing key and configure both GitHub Actions
   secrets. See [backup and restore](android-releases.md).
 - [x] Complete the pre-publication privacy audit (snapshot `af275f6`). No
@@ -350,7 +357,9 @@ synthetic camera frames do not count as real phones.
   calls. The Python producer generated seven patches from four synthetic APKs;
   each exact base selected only its matching patch and reproduced the target
   bytes. An ARMv7 base with ARM64 preferred requested only the complete ARM64
-  APK. Physical phones **UNVERIFIED**.
+  APK. [Run 90][abi-selection-first] inherited the [run 89][qr-display-first]
+  QR analyzer error before Flutter tests and AOSP. Flutter result pending
+  after `83b96ee`. Physical phones **UNVERIFIED**.
 - [x] Independently verify all four signed [build 1172 APKs][export-apk] and
   all 12 asset hashes. With seven local 1118 → 1172 test patches, cancelling
   during reconstruction cleared 1,097,728 bytes of partial output each time
@@ -512,3 +521,4 @@ repository yet; locate it before choosing the format or migration strategy.
 [fallback-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52895432590/job/163757339294
 [fallback-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52895432590/artifacts/18302690325
 [qr-display-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52896277651
+[abi-selection-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52897016595
