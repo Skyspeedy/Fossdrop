@@ -238,6 +238,14 @@ synthetic camera frames do not count as real phones.
   check, and [63][installer-download] after starting the download. The passing
   test isolates the updater, resets Battery Saver after the background receipt
   assertions and starts the UI driver before FossDrop loses focus.
+- [x] Extend the installer-cancellation test with a private patch targeting
+  the same disposable-key APK. Require one patch request, no further full
+  download, the exact target digest, a protected installer URI, and cleanup
+  with the installed version intact after **Cancel**. Locally the production
+  Dart updater reached a stubbed install call using only the 17,232-byte
+  1110 → 1112 test patch. Both host fixture paths reproduced the corresponding
+  1112 → 1118 CI patch bytes. AOSP matching-key handoff pending; physical
+  phones **UNVERIFIED**.
 - [x] Verify installed-base delta updates on AOSP API 35. [Run 66, `a08598e`][delta-ci]
   passed all four jobs. The app selected the x86_64 patch by its installed APK
   hash, reconstructed the [signed build 1132 APK][delta-apk] in a separate file,

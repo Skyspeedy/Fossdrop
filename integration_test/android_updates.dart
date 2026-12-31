@@ -71,7 +71,10 @@ Future<void> verifyAndroidInstaller(
   expect(version, greaterThan(installed['version'] as int));
   final apk = await _updateFile(sha);
   // This copy is outside cache/updates so cleanup cannot remove the fixture.
-  final fixture = File('${apk.parent.parent.path}/installer-fixture.apk');
+  final prefix = '${apk.parent.parent.path}/installer-fixture';
+  final fixture = File('$prefix.apk');
+  final patchedMetadata = File('$prefix.json');
+  final patch = File('$prefix.fdpatch');
   await android('updater-fixture');
   expect(await fixture.length(), size);
   expect((await sha256.bind(fixture.openRead()).first).toString(), sha);
@@ -97,7 +100,8 @@ Future<void> verifyAndroidInstaller(
       ],
     }),
   );
-  var downloads = 0;
+  var downloads = 0, patchDownloads = 0;
+  var offerPatch = false;
 
   bool ready(String label) {
     final buttons = find.widgetWithText(FilledButton, label).evaluate();
@@ -134,14 +138,56 @@ Future<void> verifyAndroidInstaller(
     await returned(button);
   }
 
+  Future<void> cancelInstaller(String button, int expectedPatches) async {
+    await tester.tapUpdate(button);
+    await Future.wait([
+      android('updater-installer-open'),
+      leaving(dialog: true),
+    ]);
+    // Never remove the FileProvider backing file while Android is reading it.
+    expect(await _channel.invokeMethod<bool>('cleanup'), isFalse);
+    expect(await apk.exists(), isTrue);
+    expect(await apk.length(), size);
+    expect((await sha256.bind(apk.openRead()).first).toString(), sha);
+    expect(apk.parent.listSync().map((file) => file.path), [apk.path]);
+    expect(downloads, 2, reason: 'No extra complete APK request is allowed');
+    expect(patchDownloads, expectedPatches);
+    await android('updater-installer-cancel');
+    await returned('Download and install');
+    expect(await apk.exists(), isFalse);
+    expect(apk.parent.listSync(), isEmpty);
+    expect(find.text('Open installer'), findsNothing);
+    expect(
+      find.text('Installer closed. The downloaded APK has been removed.'),
+      findsOneWidget,
+    );
+    final after = (await _channel.invokeMapMethod<String, Object>('info'))!;
+    expect(
+      after['version'],
+      installed['version'],
+      reason: 'Installer was cancelled, not confirmed',
+    );
+  }
+
   final previous = HttpOverrides.current;
   // Keep Flutter's binding and widgets in the same zone. Use fixture HTTP for
   // this test only, with the real native channel and installer.
   HttpOverrides.global = _Network((requested) {
     if (requested == _latest) {
+      if (offerPatch) {
+        return _Response(
+          patchedMetadata.openRead(),
+          patchedMetadata.lengthSync(),
+        );
+      }
       return _Response(Stream.value(metadata), metadata.length);
     }
-    if (requested == url) {
+    if (offerPatch && requested.path.endsWith('.fdpatch')) {
+      patchDownloads++;
+      return _Response(patch.openRead(), patch.lengthSync());
+    }
+    if (requested == url ||
+        (offerPatch && requested.pathSegments.last == name)) {
       downloads++;
       debugPrint('Android updater: starting fixture download $downloads');
       return _Response(fixture.openRead(), size);
@@ -172,37 +218,36 @@ Future<void> verifyAndroidInstaller(
     expect((await sha256.bind(apk.openRead()).first).toString(), sha);
     expect(downloads, 2);
 
-    await tester.tapUpdate('Open installer');
-    await Future.wait([
-      android('updater-installer-open'),
-      leaving(dialog: true),
-    ]);
-    // Never remove the FileProvider backing file while Android is reading it.
-    expect(await _channel.invokeMethod<bool>('cleanup'), isFalse);
-    expect(await apk.exists(), isTrue);
-    expect(downloads, 2, reason: 'Open installer must reuse the verified APK');
-    await android('updater-installer-cancel');
-    await returned('Download and install');
-    expect(await apk.exists(), isFalse);
-    expect(apk.parent.listSync(), isEmpty);
-    expect(find.text('Open installer'), findsNothing);
-    expect(
-      find.text('Installer closed. The downloaded APK has been removed.'),
-      findsOneWidget,
-    );
-    final after = (await _channel.invokeMapMethod<String, Object>('info'))!;
-    expect(
-      after['version'],
-      installed['version'],
-      reason: 'Installer was cancelled, not confirmed',
-    );
+    await cancelInstaller('Open installer', 0);
     debugPrint(
       'Android updater: denied/granted source permission, retained APK, '
       'protected installer URI and installer cancellation cleanup passed',
     );
+
+    // A second manual check advertises a private delta to the same newer,
+    // matching-key APK. This time only the patch may be downloaded.
+    await android('updater-installer-patch');
+    final patchSize = await patch.length();
+    expect(patchSize, lessThan(size));
+    offerPatch = true;
+    await tester.tapUpdate('Check for updates');
+    await tester.waitForUpdate(
+      () =>
+          ready('Download and install') &&
+          find.textContaining('Selected: patch;').evaluate().isNotEmpty,
+      'selecting the matching-key installer patch',
+    );
+    expect(patchDownloads, 0);
+    await cancelInstaller('Download and install', 1);
+    debugPrint(
+      'Android updater: matching-key patch $patchSize → $size bytes; verified '
+      'installer handoff, no full download, protected URI and Cancel cleanup',
+    );
   } finally {
     HttpOverrides.global = previous;
-    if (await fixture.exists()) await fixture.delete();
+    for (final file in [fixture, patchedMetadata, patch]) {
+      if (await file.exists()) await file.delete();
+    }
   }
 }
 

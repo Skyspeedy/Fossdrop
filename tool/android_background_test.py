@@ -31,6 +31,10 @@ def installer_fixture():
     return Path(os.environ['RUNNER_TEMP']) / 'fossdrop-installer-fixture.apk'
 
 
+def installer_version():
+    return 1000 + 2 * int(os.environ['GITHUB_RUN_NUMBER'])
+
+
 def stage_file(source, name):
     # Only the debug app sandbox receives these fixtures, outside cache/updates.
     with source.open('rb') as stream:
@@ -38,20 +42,21 @@ def stage_file(source, name):
                        stdin=stream, check=True, timeout=60)
 
 
-def delta_fixture(root, base, version, assets):
-    """Build a private patch from the running Flutter test build to the signed x86_64 APK."""
-    apks = json.loads((assets / 'download-sizes.json').read_text())['apks']
-    target, = (item for item in apks if item['abi'] == 'x86_64')
+def delta_fixture(root, base, version, apk, name, *, apks=None):
+    """Build a private patch from the running Flutter test build outside the CI artifacts."""
     bases, output = root / 'base', root / 'output'
     bases.mkdir()
     output.mkdir()
     (bases / f'fossdrop-android-{version}.apk').symlink_to(base.resolve(strict=True))
-    (output / target['name']).symlink_to((assets / target['name']).resolve(strict=True))
+    (output / name).symlink_to(apk.resolve(strict=True))
     report = android_update_assets.prepare(output, bases)
-    assert report['apks'] == [target], 'Signed CI target does not match the size report'
+    if apks is None:
+        # Same single-APK release layout as the disposable-key installer test.
+        apks = report['apks']
+    else:
+        target, = (item for item in apks if item['abi'] == 'x86_64')
+        assert report['apks'] == [target], 'Signed CI target does not match the size report'
     patch, = report['patches']
-    # Advertise every actual CI APK. Only the correct ABI and its test delta
-    # are served. Nothing generated under root goes into a release artifact.
     tag = 'v-delta-fixture'
     prefix = f'https://github.com/Skyspeedy/Fossdrop/releases/download/{tag}/'
     metadata = root / 'release.json'
@@ -60,7 +65,7 @@ def delta_fixture(root, base, version, assets):
         'assets': [{'name': item['name'], 'size': item['size'], 'digest': 'sha256:' + item['sha256'],
                     'browser_download_url': prefix + item['name']} for item in [*apks, patch]],
     }))
-    return metadata, output / patch['name'], output / target['name']
+    return metadata, output / patch['name']
 
 
 def adb(*args):
@@ -290,23 +295,33 @@ def check(stage):
         adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
         print(f'Android updater Settings round trip: {stage}', flush=True)
     elif stage == 'updater-installer-open':
-        updater_node('installer', label='Update')
+        # The second visit also reconstructs and verifies the APK from a patch.
+        updater_node('installer', label='Update', timeout=45)
         updater_node('installer', label='Cancel')
         print('Android updater opened the actual package installer', flush=True)
     elif stage == 'updater-installer-cancel':
         tap_node(updater_node('installer', label='Cancel'))
         print('Android updater: cancelled the package installer without confirming an update', flush=True)
-    elif stage == 'updater-delta':
+    elif stage in ('updater-installer-patch', 'updater-delta'):
         # Flutter has now rebuilt app-debug.apk with the integration entrypoint.
         # AndroidUpdates.check must match it to the installed sourceDir by hash.
         version, _ = android_update_test.info()
+        base = Path('build/app/outputs/flutter-apk/app-debug.apk')
         with tempfile.TemporaryDirectory() as tmp:
-            metadata, patch, target = delta_fixture(
-                Path(tmp), Path('build/app/outputs/flutter-apk/app-debug.apk'),
-                version, Path('build/android-update'))
-            stage_file(metadata, 'delta-fixture.json')
-            stage_file(patch, 'delta-fixture.fdpatch')
-            stage_file(target, 'delta-fixture.apk')
+            if stage == 'updater-installer-patch':
+                name = f'fossdrop-android-{installer_version()}.apk'
+                metadata, patch = delta_fixture(Path(tmp), base, version, installer_fixture(), name)
+                stage_file(metadata, 'installer-fixture.json')
+                stage_file(patch, 'installer-fixture.fdpatch')
+            else:
+                # Advertise all four signed CI variants, but serve only the emulator ABI.
+                assets = Path('build/android-update')
+                apks = json.loads((assets / 'download-sizes.json').read_text())['apks']
+                name = f'fossdrop-android-{installer_version()}-x86_64.apk'
+                metadata, patch = delta_fixture(Path(tmp), base, version, assets / name, name, apks=apks)
+                stage_file(metadata, 'delta-fixture.json')
+                stage_file(patch, 'delta-fixture.fdpatch')
+                stage_file(assets / name, 'delta-fixture.apk')
     else:
         raise ValueError(f'Unexpected Android integration stage: {stage}')
 
@@ -365,7 +380,7 @@ def exercise(server, log):
     fixture = installer_fixture()
     with fixture.open('rb') as stream:
         sha = hashlib.file_digest(stream, 'sha256').hexdigest()
-    version = 1000 + 2 * int(os.environ['GITHUB_RUN_NUMBER'])
+    version = installer_version()
     with subprocess.Popen(['flutter', 'test', '--no-uninstall', '--reporter', 'expanded',
                            '-d', os.environ['ANDROID_SERIAL'], '--dart-define=FOSSDROP_ADB_TEST=true',
                            f'--dart-define=FOSSDROP_INSTALLER_VERSION={version}',
@@ -377,6 +392,7 @@ def exercise(server, log):
             for stage in ('share', 'photo', 'pick', 'folder', 'share-image', 'home', 'offer', 'received',
                           'notice-home', 'notice-decline', 'notice-accept', 'notice-received', 'disabled',
                           'updater-fixture', 'updater-settings-denied', 'updater-settings-granted',
+                          'updater-installer-open', 'updater-installer-cancel', 'updater-installer-patch',
                           'updater-installer-open', 'updater-installer-cancel', 'updater-delta'):
                 print(f'Waiting for Android stage: {stage}', flush=True)
                 deadline = time.monotonic() + (360 if stage == 'share' else 120)
@@ -465,6 +481,7 @@ def run():
             for args in [('reverse', '--remove', PORT),
                          ('shell', 'rm', '-f', '/sdcard/fossdrop-updater-ui.xml'),
                          ('shell', 'run-as', PACKAGE, 'rm', '-f', 'cache/installer-fixture.apk',
+                          'cache/installer-fixture.fdpatch', 'cache/installer-fixture.json',
                           'cache/delta-fixture.json', 'cache/delta-fixture.fdpatch', 'cache/delta-fixture.apk'),
                          ('shell', 'appops', 'set', PACKAGE, 'REQUEST_INSTALL_PACKAGES', 'default'),
                          ('shell', 'appops', 'set', '--uid', PACKAGE, 'MANAGE_EXTERNAL_STORAGE', 'default'),
