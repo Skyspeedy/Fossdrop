@@ -168,8 +168,11 @@ synthetic camera frames do not count as real phones.
 - [x] Add an AOSP check that decodes the app's painted file QR after peer
   removal, pauses across Home and return, then resumes in multicolour. Local
   synthetic pixel checks at 288, 328 and 418 dp recovered the same transfer ID,
-  filename and 513 bytes in both modes. AOSP display pending; real cameras and
-  physical phones **UNVERIFIED**.
+  filename and 513 bytes in both modes. [Run 89][qr-display-first] passed native
+  integration but stopped at `flutter analyze` on all three platforms before
+  AOSP or signed upload. Fix 1 awaits `readOpticalFrame` before disposing the
+  captured image. AOSP display pending; real cameras and physical phones
+  **UNVERIFIED**.
 - [x] M2 app build `fbdd5aa`: [all four CI jobs passed][m2final]. AOSP verified
   edits in both a document tree and direct storage, checked preview preserved
   the original, and exercised all sort choices using the responsive sort
@@ -508,3 +511,4 @@ repository yet; locate it before choosing the format or migration strategy.
 [fallback-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52895432590
 [fallback-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52895432590/job/163757339294
 [fallback-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52895432590/artifacts/18302690325
+[qr-display-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52896277651

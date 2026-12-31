@@ -40,7 +40,7 @@ Future<List<String>> _readDisplay(WidgetTester tester, bool colour) async {
         cr[at] = 128 + ((112 * r - 94 * g - 18 * b + 128) >> 8);
       }
     }
-    return readOpticalFrame(width, height, [
+    return await readOpticalFrame(width, height, [
       (bytes: luma, row: width, pixel: 1),
       if (colour) ...[
         (bytes: cb, row: stride, pixel: 1),
