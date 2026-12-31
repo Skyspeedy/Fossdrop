@@ -206,6 +206,30 @@ release is still build 1112. Use the [updater checklist](#new-updater-verificati
 when a newer approved stable release is available. Physical phones remain
 **UNVERIFIED**.
 
+### AOSP patched installer handoff
+
+The [Android job in run 75][patch-installer] (`e49765e`, 31 December 2026)
+passed all three Flutter integration tests on AOSP API 35. Local HTTP fixtures
+targeted a newer profile APK (code 1150) signed with the integration app's
+disposable debug key. Android's package checks and installer were real.
+
+1. Denying and then granting unknown-source access produced two complete
+   downloads. **Open installer** reused the second verified APK.
+2. After cancelling, a second manual check offered a private patch from the
+   installed integration APK (code 7). FossDrop downloaded only the 14,448,295-byte
+   patch and reconstructed the 43,239,809-byte profile APK. Its size and SHA-256
+   matched the original fixture when Android's installer opened.
+3. On both visits, cleanup refused to remove the sole APK while the installer
+   held its URI. The driver tapped only **Cancel**. Both returns emptied
+   `cache/updates` and left the installed version unchanged.
+
+The separate release-key fixture reconstructed a 29,798,903-byte x86_64 APK
+from a 12,294,302-byte patch and correctly failed the signer check. Corrupt
+patch fallback, cancellation and automatic cleanup also passed. The later
+signed-upgrade test stopped at the inbox preview, so this run has no signed
+Android artifact. Neither private patch represents public update savings.
+Physical phones remain **UNVERIFIED**.
+
 ## Verified updater build 1118 — CI only
 
 All four jobs passed in [CI run 59][updater-ci] for `dc3dff8` on 30 December
@@ -307,3 +331,4 @@ remain outstanding.
 [update-ui-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52798186320
 [update-ui-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52798186320/job/163428572703
 [update-ui-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52798186320/artifacts/18262325613
+[patch-installer]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52870246448/job/163673602753

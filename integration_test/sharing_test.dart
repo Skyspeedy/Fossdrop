@@ -492,7 +492,8 @@ void main() {
           ('Oldest first', [z, a, m]),
           ('Smallest first', [m, z, a]),
           ('Name: A–Z', [a, m, z]),
-          if (!reopened) ('Largest first', [a, z, m]),
+          // Leave a non-default choice for the AOSP process-restart check.
+          ('Largest first', [a, z, m]),
         ]) {
           await tapVisible(find.byTooltip('Sort by'));
           await tester.pumpAndSettle();

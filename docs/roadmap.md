@@ -128,7 +128,10 @@ synthetic camera frames do not count as real phones.
 - [x] Add name, last-modified date (newest/oldest) and size (smallest/largest)
   to the Android folder toolbar. Save the last choice locally as the default.
   The AOSP integration test checks both storage modes and restoring the choice
-  after reopening the browser. Physical-phone behaviour is **UNVERIFIED**.
+  after reopening the browser. Extend this to a process restart: check the
+  actual positions of a folder and three files after selecting **Largest first**.
+  Simulated UI checks rejected default name order, missing and duplicate rows.
+  AOSP restart result pending; physical phones **UNVERIFIED**.
 - [x] Add System, Light and Dark modes and eight colour themes. Save mode and
   colour independently on each installation. `test/appearance_test.dart`
   covers the live preview and preference restoration. Physical-phone behaviour
@@ -167,12 +170,12 @@ synthetic camera frames do not count as real phones.
   [Linux, Windows and Android integration][m2signed] verified default
   acceptance and preference persistence.
   Physical-phone behaviour is **UNVERIFIED**.
-- [x] Extend the sharing test to toggle **Auto-accept shared text** through
-  the UI, reopen the session and decline shared text from a peer with automatic
-  file receipt. Re-enable it and check the exact UTF-8 bytes. Local native
-  restart with the saved policy supplied by the harness verified one decline,
-  an empty inbox and automatic receipt of all 35 bytes. Platform UI checks
-  pending; physical phones **UNVERIFIED**.
+- [x] [Run 76, `15987a8`][text-policy-ci] verified the **Auto-accept shared
+  text** switch on AOSP, Linux and Windows. After a session restart, shared
+  text from a peer with automatic file receipt still required approval.
+  Decline left the inbox empty; re-enabling the switch allowed automatic
+  receipt of all 35 UTF-8 bytes. The separate Android upgrade preview failed
+  before signed upload. Physical phones **UNVERIFIED**.
 - [x] Create the persistent Android signing key and configure both GitHub Actions
   secrets. See [backup and restore](android-releases.md).
 - [x] Complete the pre-publication privacy audit (snapshot `af275f6`). No
@@ -193,9 +196,9 @@ synthetic camera frames do not count as real phones.
   UI, forwarding and preference restoration simulated. [Run 71][upgrade-pair]
   and [run 72][share-image] matched the pairing displays and paired successfully,
   then stopped before either upgrade. Matching **Text from Upgrade peer**
-  without `?` fixed the prompt. [Runs 73][upgrade-first] and [74][notification-ci]
+  without `?` fixed the prompt. [Runs 73][upgrade-first]–[76][text-policy-ci]
   verified the original transfer, first-install time, Dark mode and the inbox
-  filename after the x86_64 replacement. Both stopped reading the preview.
+  filename after the x86_64 replacement. All stopped reading the preview.
   First preview fix: scroll the oldest row fully into view and check the exact
   title and text with separate or merged accessibility labels. Full AOSP
   retention pending; physical phones **UNVERIFIED**.
@@ -248,14 +251,13 @@ synthetic camera frames do not count as real phones.
   check, and [63][installer-download] after starting the download. The passing
   test isolates the updater, resets Battery Saver after the background receipt
   assertions and starts the UI driver before FossDrop loses focus.
-- [x] Extend the installer-cancellation test with a private patch targeting
-  the same disposable-key APK. Require one patch request, no further full
-  download, the exact target digest, a protected installer URI, and cleanup
-  with the installed version intact after **Cancel**. Locally the production
-  Dart updater reached a stubbed install call using only the 17,232-byte
-  1110 → 1112 test patch. Both host fixture paths reproduced the corresponding
-  1112 → 1118 CI patch bytes. AOSP matching-key handoff pending; physical
-  phones **UNVERIFIED**.
+- [x] [Run 75, `e49765e`][patch-installer] verified the matching-key patch
+  handoff on AOSP. One 14,448,295-byte private patch reconstructed the exact
+  43,239,809-byte profile APK with no extra full download. Both installer
+  visits protected the URI, then **Cancel** cleared the cache and left the
+  installed version intact. The later preview failure preceded the signed
+  upload. [Evidence](android-releases.md#aosp-patched-installer-handoff).
+  Physical phones **UNVERIFIED**.
 - [x] Verify installed-base delta updates on AOSP API 35. [Run 66, `a08598e`][delta-ci]
   passed all four jobs. The app selected the x86_64 patch by its installed APK
   hash, reconstructed the [signed build 1132 APK][delta-apk] in a separate file,
@@ -403,3 +405,5 @@ repository yet; locate it before choosing the format or migration strategy.
 [share-image]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52808720103/job/163464627817
 [upgrade-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52868856978/job/163668889721
 [notification-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52869186516/job/163670008083
+[patch-installer]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52870246448/job/163673602753
+[text-policy-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52870724411
