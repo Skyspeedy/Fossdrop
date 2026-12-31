@@ -139,6 +139,12 @@ synthetic camera frames do not count as real phones.
   colour independently on each installation. `test/appearance_test.dart`
   covers the live preview and preference restoration. Physical-phone behaviour
   is **UNVERIFIED**.
+- [x] Extend the native sharing test to open the actual app, select Light,
+  Ocean and Dark, and compare the restored colours on Home, receive prompts
+  and Android Files. Test System against Android light → dark → light and
+  check both Dark and Ocean after each signed upgrade. Local loopback passed
+  one pairing and three transfers with Android UI and settings simulated.
+  Full integration pending; physical phones **UNVERIFIED**.
 - [x] Show the selection tick in place of the mode icon so they cannot overlap.
   Dart formatting and diff checks passed. Physical-phone appearance is
   **UNVERIFIED**.

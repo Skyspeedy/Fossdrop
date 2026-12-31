@@ -221,8 +221,12 @@ def upgrade(peer, root):
     try:
         appearance()
         find_node('System', selected=True)
+        find_node('Teal', selected=True)
+        tap(find_node('Ocean', selected=False))
+        find_node('Ocean', selected=True)
         tap(find_node('Dark', selected=False))
         find_node('Dark', selected=True)
+        find_node('Ocean', selected=True)
         pin = verify_data(peer, root, None, 'original')
         adb('shell', 'am', 'force-stop', PACKAGE)
         assert 'Success' in adb('install', '-r', split)
@@ -230,15 +234,19 @@ def upgrade(peer, root):
         assert (after, still_installed) == (number, installed), (after, still_installed)
         appearance()
         find_node('Dark', selected=True)
+        find_node('Ocean', selected=True)
+        print('Signed Android x86_64: firstInstallTime, Dark mode and Ocean restored', flush=True)
         verify_data(peer, root, pin, 'x86_64')
         adb('shell', 'am', 'force-stop', PACKAGE)
         assert 'Success' in adb('install', '-r', new)
         assert info() == (number, installed), info()
         appearance()
         find_node('Dark', selected=True)
+        find_node('Ocean', selected=True)
+        print('Signed Android universal: firstInstallTime, Dark mode and Ocean restored', flush=True)
         verify_data(peer, root, pin, 'universal')
         print(f'Persistent signing: universal {before} → x86_64 {after} → universal {after} installed in place; '
-              'firstInstallTime, Dark mode, original inbox text and pairing preserved.', flush=True)
+              'firstInstallTime, Dark mode, Ocean, original inbox text and pairing preserved.', flush=True)
     finally:
         adb('shell', 'rm', '-f', UI_DUMP)
 

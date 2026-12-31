@@ -12,8 +12,10 @@ import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:fossdrop/appearance.dart';
 import 'package:fossdrop/discovery.dart';
 import 'package:fossdrop/engine.dart';
+import 'package:fossdrop/file_browser.dart';
 import 'package:fossdrop/files.dart';
 import 'package:fossdrop/main.dart';
 import 'package:fossdrop/optical.dart';
@@ -88,8 +90,23 @@ void main() {
       '127.0.0.1',
       int.parse(info[1]),
     );
-    var session = await Session.open();
-    addTearDown(() => session.dispose());
+    // Use the production application shell so navigation, preference loading
+    // and the lifetime of both sessions match a normal launch.
+    Future<Session> openApp() async {
+      final appearance = await AppAppearance.load();
+      await tester.pumpWidget(App(name: 'FossDrop', appearance: appearance));
+      final clock = Stopwatch()..start();
+      while (find.byType(Home).evaluate().isEmpty) {
+        if (clock.elapsed > const Duration(seconds: 20) ||
+            find.text('Try again').evaluate().isNotEmpty) {
+          fail('FossDrop did not open the native session');
+        }
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      return tester.widget<Home>(find.byType(Home)).model;
+    }
+
+    var session = await openApp();
     expect(session.inbox, isEmpty, reason: 'Use a fresh test profile');
     expect(session.peers, isEmpty, reason: 'Use a fresh test profile');
     expect(session.autoAcceptText, isTrue);
@@ -131,8 +148,37 @@ void main() {
       await tester.tap(target.hitTestable());
     }
 
-    await tester.pumpWidget(MaterialApp(home: Home('FossDrop', session)));
     await until(() => !session.discovery.refreshing, 'start discovery');
+    ColorScheme colors(Finder target) =>
+        Theme.of(tester.element(target)).colorScheme;
+    Future<void> choose(String label) async {
+      final chip = find.ancestor(
+        of: find.text(label),
+        matching: find.byType(ChoiceChip),
+      );
+      await tapVisible(find.text(label));
+      await until(
+        () => tester.widget<ChoiceChip>(chip).selected,
+        'save $label',
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await tapVisible(find.byTooltip('Appearance'));
+    await tester.pumpAndSettle();
+    final settings = find.byType(AppearancePage);
+    await choose('Light');
+    expect(colors(settings).brightness, Brightness.light);
+    final teal = colors(settings).primary;
+    await choose('Ocean');
+    final lightOcean = colors(settings);
+    expect(lightOcean.primary, isNot(teal));
+    await choose('Dark');
+    final ocean = colors(settings);
+    expect(ocean.brightness, Brightness.dark);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(colors(find.byType(Home)), ocean);
     expect(session.background.enabled, isFalse);
     await tester.tap(find.text('Background receiving'));
     await until(() => !session.background.busy, 'enable background receiving');
@@ -176,6 +222,7 @@ void main() {
     ]);
     await until(() => session.requests.isNotEmpty, 'offer');
     expect(session.inbox, isEmpty);
+    expect(colors(find.byType(RequestPopup)), ocean);
     await tester.tap(find.text('Accept'));
     await event('sent');
     await until(() => session.inbox.isNotEmpty, 'receive');
@@ -261,8 +308,11 @@ void main() {
     session.policy(session.peers[route.pin]!, true);
     await toggleSharedText(false);
     await tester.pumpWidget(const SizedBox.shrink());
-    session.dispose();
-    session = await Session.open();
+    session = await openApp();
+    expect(colors(find.byType(Home)), ocean);
+    final restored = await AppAppearance.load();
+    expect(restored.mode, ThemeMode.dark);
+    expect(restored.palette, AppPalette.ocean);
     expect(session.pin, identity);
     expect(session.background.enabled, isTrue, reason: session.message);
     expect(session.peers[route.pin]?.auto, isTrue);
@@ -291,7 +341,6 @@ void main() {
       throwsStateError,
     );
 
-    await tester.pumpWidget(MaterialApp(home: Home('FossDrop', session)));
     await until(() => !session.discovery.refreshing, 'restart discovery');
     session.route(route);
     session.select(Source.local(receivedPath));
@@ -340,6 +389,10 @@ void main() {
     await until(() => session.requests.isNotEmpty, 'restored text opt-out');
     expect(find.text('Text from Test phone'), findsOneWidget);
     expect(find.text('Shared text.txt'), findsOneWidget);
+    expect(colors(find.byType(RequestPopup)), ocean);
+    debugPrint(
+      'Native appearance: Light, Ocean and Dark selected; Dark Ocean restored on Home and verified on file and text prompts',
+    );
     expect(session.inbox, isEmpty);
     await tester.tap(find.text('Decline'));
     expect((await event('failed'))[2], contains('declined'));
@@ -465,6 +518,7 @@ void main() {
           () => find.byType(LinearProgressIndicator).evaluate().isEmpty,
           'load file browser',
         );
+        expect(colors(find.byType(FileBrowser)), ocean);
       }
 
       Future<void> checkSortOrders({bool reopened = false}) async {
@@ -866,6 +920,7 @@ void main() {
       );
       expect(await session.sharing!.readText(), fixtureText);
       debugPrint('Android original readable after direct preview');
+      debugPrint('Android appearance: restored Dark Ocean on Files and Send');
       session.select(null);
       await browseFiles(shortcut: true);
       await tapVisible(find.text('Recent'));
@@ -1006,7 +1061,35 @@ void main() {
     }
     await session.background.setEnabled(false);
     expect(session.background.enabled, isFalse);
-    if (emulator) await android('disabled');
+    if (emulator) {
+      await android('disabled');
+      await tester.pumpAndSettle();
+      await tester.dragUntilVisible(
+        find.byTooltip('Appearance').hitTestable(),
+        find.byType(ListView),
+        const Offset(0, 160),
+      );
+      await tapVisible(find.byTooltip('Appearance'));
+      await tester.pumpAndSettle();
+      await choose('System');
+      for (final (mode, scheme) in [
+        ('light', lightOcean),
+        ('dark', ocean),
+        ('light', lightOcean),
+      ]) {
+        await android('appearance-$mode');
+        await until(() => colors(settings) == scheme, 'Android theme $mode');
+      }
+      final system = await AppAppearance.load();
+      expect(system.mode, ThemeMode.system);
+      expect(system.palette, AppPalette.ocean);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(colors(find.byType(Home)), lightOcean);
+      debugPrint(
+        'Android appearance: System followed light → dark → light and kept Ocean',
+      );
+    }
     session.remove(session.peers[route.pin]!);
     await event('removed');
     await session.settingsSaved;

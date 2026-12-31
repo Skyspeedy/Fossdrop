@@ -286,6 +286,10 @@ def check(stage):
         # The receiver is now stopped. Don't carry the sharing test's power
         # restrictions into Flutter's next background trip to Android Settings.
         battery_saver(False)
+    elif stage in ('appearance-light', 'appearance-dark'):
+        mode = 'yes' if stage == 'appearance-dark' else 'no'
+        adb('shell', 'cmd', 'uimode', 'night', mode)
+        assert 'Night mode: ' + mode in adb('shell', 'cmd', 'uimode', 'night')
     elif stage == 'updater-fixture':
         stage_file(installer_fixture(), 'installer-fixture.apk')
     elif stage in ('updater-settings-denied', 'updater-settings-granted'):
@@ -392,7 +396,8 @@ def exercise(server, log):
         updater_pid = None
         try:
             for stage in ('share', 'photo', 'pick', 'folder', 'share-image', 'home', 'offer', 'received',
-                          'notice-home', 'notice-decline', 'notice-accept', 'notice-received', 'disabled',
+                           'notice-home', 'notice-decline', 'notice-accept', 'notice-received', 'disabled',
+                          'appearance-light', 'appearance-dark', 'appearance-light',
                           'updater-fixture', 'updater-settings-denied', 'updater-settings-granted',
                           'updater-installer-open', 'updater-installer-cancel', 'updater-installer-patch',
                           'updater-installer-open', 'updater-installer-cancel', 'updater-delta'):
@@ -448,6 +453,8 @@ def run():
         server.settimeout(2)
         adb('reverse', PORT, PORT)
         original_font = adb('shell', 'settings', 'get', 'secure', FONT)
+        original_night = adb('shell', 'cmd', 'uimode', 'night').split()[-1]
+        assert original_night in ('no', 'yes', 'auto'), original_night
         try:
             # Changing this app op can restart the app. Set it before launching
             # Flutter, while the installed test package is still stopped.
@@ -489,6 +496,7 @@ def run():
                          ('shell', 'appops', 'set', '--uid', PACKAGE, 'MANAGE_EXTERNAL_STORAGE', 'default'),
                          ('shell', 'cmd', 'power', 'set-mode', '0'),
                          ('shell', 'cmd', 'battery', 'reset'),
+                         ('shell', 'cmd', 'uimode', 'night', original_night),
                          ('shell', 'settings', 'delete', 'secure', FONT) if original_font == 'null'
                          else ('shell', 'settings', 'put', 'secure', FONT, original_font)]:
                 try:
