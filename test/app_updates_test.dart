@@ -149,6 +149,7 @@ void main() {
     late Map<String, Object> json;
     late Map<String, List<int>> responses;
     late List<String> requests;
+    late List<String> supportedAbis;
     late List<int> target;
     late String sourceSha;
     late String patchName;
@@ -196,6 +197,7 @@ void main() {
       };
       responses = {'$prefix$splitName': target};
       requests = [];
+      supportedAbis = ['arm64-v8a'];
       overrides = _Overrides((url) {
         requests.add(url.toString());
         final data = url.host == 'api.github.com'
@@ -230,7 +232,7 @@ void main() {
               case 'info':
                 return {
                   'version': 1233,
-                  'abis': ['arm64-v8a'],
+                  'abis': supportedAbis,
                   'sourcePath': source.path,
                 };
               case 'path':
@@ -267,6 +269,84 @@ void main() {
         );
         expect(requests, contains('$prefix$patchName'));
         expect(requests, isNot(contains('$prefix$splitName')));
+      },
+    );
+    test(
+      'a subsequent update selects by installed bytes and Android ABI order',
+      () async {
+        // A release can have two patches to the same ABI from the same code:
+        // one for a universal install and one for the prior standalone APK.
+        final bases = await Directory('${dir.path}/bases').create();
+        final output = await Directory('${dir.path}/release').create();
+        const arm64 = 'arm64-v8a', arm = 'armeabi-v7a', x64 = 'x86_64';
+        String name(int code, String abi) =>
+            'fossdrop-android-$code${abi == 'universal' ? '' : '-$abi'}.apk';
+        final shared = List.generate(65536, (i) => i % 251);
+        for (final abi in ['universal', arm64, arm, x64]) {
+          for (final (root, version) in [(bases, 1233), (output, 1234)]) {
+            await File('${root.path}/${name(version, abi)}')
+                .writeAsBytes([...shared, ...utf8.encode('$version $abi')]);
+          }
+        }
+        final result = await Process.run(
+          Platform.isWindows ? 'python' : 'python3',
+          [
+            'tool/android_update_assets.py',
+            '--base-dir',
+            bases.path,
+            '--output',
+            output.path,
+          ],
+        );
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        responses.clear();
+        final assets = <Map<String, Object>>[];
+        for (final file in output.listSync().whereType<File>()) {
+          final filename = file.uri.pathSegments.last;
+          if (filename == 'download-sizes.json') continue;
+          final bytes = await file.readAsBytes();
+          responses['$prefix$filename'] = bytes;
+          assets.add(asset(filename, bytes));
+        }
+        // Four APKs, four patches from universal and three from ABI installs.
+        expect(assets, hasLength(11));
+        json['assets'] = assets;
+        for (final (installed, abis, selected) in [
+          ('universal', [arm64, arm], arm64),
+          ('universal', [arm], arm),
+          ('universal', [x64, arm64], x64),
+          (arm64, [arm64, arm], arm64),
+          (arm, [arm, arm64], arm),
+          (x64, [x64, arm64], x64),
+          ('universal', ['unsupported'], 'universal'),
+          // An ARMv7 patch exists but the preferred ARM64 APK has no patch
+          // for this base. Download just that complete APK, not the ARMv7 one.
+          (arm, [arm64, arm], arm64),
+        ]) {
+          source = File('${bases.path}/${name(1233, installed)}');
+          supportedAbis = abis;
+          final before = await source.readAsBytes();
+          final hash = sha256.convert(before).toString();
+          final complete = name(1234, selected);
+          final updates = AndroidUpdates();
+          requests.clear();
+          final release = await check(updates);
+          expect(release.apk.name, complete);
+          expect(release.sourceSha, hash);
+          final expected = installed == arm && selected == arm64
+              ? complete
+              : 'fossdrop-android-1233-1234-$selected-$hash.fdpatch';
+          await network(() => updates.download(release, (_) {}));
+          expect(requests, [
+            'https://api.github.com/repos/Skyspeedy/Fossdrop/releases/latest',
+            '$prefix$expected',
+          ]);
+          final cached =
+              Directory('${dir.path}/updates').listSync().single as File;
+          expect(cached.uri.pathSegments.last, 'verified.apk');
+          expect(await cached.readAsBytes(), responses['$prefix$complete']);
+          expect(await source.readAsBytes(), before);
+        }
       },
     );
     test(

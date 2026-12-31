@@ -324,6 +324,12 @@ synthetic camera frames do not count as real phones.
   four APKs: rejection emptied staging, the base hash stayed intact and a
   retry with the unmodified fallback matched the signed target. AOSP retry UI
   pending; physical phones **UNVERIFIED**.
+- [x] Exercise a second update with universal and standalone bases sharing a
+  version code. All nine local Dart updater tests passed with stubbed Android
+  calls. The Python producer generated seven patches from four synthetic APKs;
+  each exact base selected only its matching patch and reproduced the target
+  bytes. An ARMv7 base with ARM64 preferred requested only the complete ARM64
+  APK. Physical phones **UNVERIFIED**.
 - [ ] Verify the new updater cleanup, ABI selection and patch/fallback paths on
   physical phones using the [new updater checklist](android-releases.md#new-updater-verification-checklist).
   **UNVERIFIED**. The owner’s existing-updater confirmation does not cover them.
