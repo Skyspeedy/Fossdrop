@@ -230,6 +230,27 @@ signed-upgrade test stopped at the inbox preview, so this run has no signed
 Android artifact. Neither private patch represents public update savings.
 Physical phones remain **UNVERIFIED**.
 
+### AOSP interrupted download and signed upgrade checks
+
+[Run 77][upgrade-preview] (`0b7d212`) and [run 78][interrupt-first] (`2b9b08f`)
+passed all three Flutter integration tests on AOSP API 35. They verified
+notification actions, installer cancellation for full and patched APKs,
+different-signer rejection, corrupt-patch fallback, size display and partial
+fallback cancellation. Linux, Windows and native integration passed in both.
+
+- Run 77 also cleared seeded files on package replacement before reopening and
+  on cold launch. The signed app paired with the Linux peer and received
+  `original.txt`. Universal 1153 → x86_64 1154 retained `firstInstallTime`,
+  Dark mode and the filename. The preview tap at the centre of `[18,74][302,592]`
+  left **Recently received** visible. Neither the file contents nor reuse of
+  the pairing after replacement was confirmed.
+- Run 78 used a separate debug entry point to pause a local HTTP fixture
+  halfway through a 128 KiB download. The real `update.part` matched the
+  SHA-256 of 65,536 `Z` bytes. No activity destroy/create events were observed,
+  so this run stopped before force-stop, relaunch or signed upgrades.
+
+Neither run uploaded a signed Android artifact. Physical phones **UNVERIFIED**.
+
 ## Verified updater build 1118 — CI only
 
 All four jobs passed in [CI run 59][updater-ci] for `dc3dff8` on 30 December
@@ -332,3 +353,5 @@ remain outstanding.
 [update-ui-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52798186320/job/163428572703
 [update-ui-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52798186320/artifacts/18262325613
 [patch-installer]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52870246448/job/163673602753
+[upgrade-preview]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52873402357/job/163684200404
+[interrupt-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52873775528/job/163685442571

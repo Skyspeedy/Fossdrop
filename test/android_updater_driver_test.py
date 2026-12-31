@@ -46,6 +46,46 @@ class UpdaterDriver(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, 'turned off during receipt'):
                 driver.check('received')
 
+    def test_recreation_requires_both_lifecycle_events_in_the_same_process(self):
+        # Deleting the picker setting can leave 100 effective even when
+        # Settings reports null. A stopped activity may relaunch on return.
+        weight, effective, pid = 'null', '100', '41'
+        events = []
+
+        def adb(*args):
+            nonlocal weight
+            if args[1] == 'pidof':
+                return pid
+            if args[1] == 'settings':
+                if args[2] == 'put':
+                    weight = args[-1]
+                return weight
+            if args[0] == 'logcat':
+                if '-c' in args:
+                    events.clear()
+                return '\n'.join(events)
+            self.fail(args)
+
+        def resume():
+            nonlocal effective
+            if effective != weight:
+                effective = weight
+                events.extend(f'wm_on_{action}_called: {driver.PACKAGE}.MainActivity'
+                              for action in ('destroy', 'create'))
+
+        def restarted():
+            nonlocal pid
+            pid = '42'
+            resume()
+
+        with patch.object(driver, 'adb', side_effect=adb), patch.object(driver.time, 'monotonic',
+                side_effect=range(0, 100, 20)):
+            driver.recreate_activity('update', weight='150', on_change=resume)
+            with self.assertRaisesRegex(AssertionError, 'restarted the process'):
+                driver.recreate_activity('update', weight='150', on_change=restarted)
+            with self.assertRaisesRegex(AssertionError, 'Expected update activity recreation'):
+                driver.recreate_activity('update', weight='150', on_change=lambda: None)
+
     def test_permission_denial_does_not_toggle_and_grant_does(self):
         state = False
 
@@ -152,6 +192,17 @@ class UpdaterDriver(unittest.TestCase):
         for wrong in (upgrade.RETAINED[:-1], upgrade.RETAINED + '\nextra', '25 B · Preview'):
             self.assertFalse(preview(*actions, 'original.txt', wrong))
             self.assertFalse(preview(*actions, 'original.txt\n' + wrong))
+
+    def test_retained_preview_uses_the_last_tile_not_the_whole_panel_centre(self):
+        # Run 77: tapping (160, 333) left the home screen visible.
+        panel = ET.Element('node', {'bounds': '[18,74][302,592]', 'content-desc': 'original.txt\n25 B · Preview'})
+        x, y = upgrade.preview_point(panel, 1)
+        self.assertTrue(70 < x < 232 and 486 < y < 558)
+        for top in (416, 496):
+            ET.SubElement(panel, 'node', {'content-desc': 'Save a copy', 'bounds': f'[236,{top}][284,{top+48}]'})
+        self.assertEqual(upgrade.preview_point(panel, 1), (160, 520))
+        tile = ET.Element('node', {'bounds': '[72,972][568,1116]'})
+        self.assertEqual(upgrade.preview_point(tile, 2), (320, 1044))
 
     def test_invalid_bounds_and_unknown_stages_fail_without_adb(self):
         with patch.object(driver, 'adb') as adb:

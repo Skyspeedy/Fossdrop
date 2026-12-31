@@ -52,7 +52,14 @@ def interrupted_download():
             assert adb('shell', 'run-as', PACKAGE, 'sha256sum', part).split()[0] == expected
 
         check_partial()
-        recreate_activity('update')
+        print('Android update: live 64 KiB partial matched SHA-256 before recreation', flush=True)
+        # The picker already used 100 (or 200). Removing the secure setting
+        # need not reset the effective configuration to its initial value.
+        # Use a distinct weight and bring the stopped activity back to the front.
+        adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
+        recreate_activity('update', weight='150', on_change=launch)
+        assert adb('shell', 'pidof', PACKAGE) == original
+        assert adb('shell', 'run-as', PACKAGE, 'cat', STATE) == 'downloading'
         check_partial()
         adb('shell', 'am', 'force-stop', PACKAGE)
         check_partial()

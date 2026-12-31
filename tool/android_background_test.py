@@ -207,14 +207,15 @@ def open_fixture(*, allow_restored_folder=False):
     tap_document(FIXTURE)
 
 
-def recreate_activity(subject, *, on_change=None):
+def recreate_activity(subject, *, on_change, weight='100'):
     original = adb('shell', 'pidof', PACKAGE)
     adb('logcat', '-b', 'events', '-c')
     current_font = adb('shell', 'settings', 'get', 'secure', FONT)
-    adb('shell', 'settings', 'put', 'secure', FONT, '200' if current_font == '100' else '100')
+    target = '200' if current_font == weight else weight
+    adb('shell', 'settings', 'put', 'secure', FONT, target)
+    assert adb('shell', 'settings', 'get', 'secure', FONT) == target
     # Android may defer a stopped Activity's relaunch until its picker returns.
-    if on_change is not None:
-        on_change()
+    on_change()
     deadline = time.monotonic() + 10
     while True:
         events = adb('logcat', '-b', 'events', '-d', '-v', 'brief',
@@ -225,7 +226,8 @@ def recreate_activity(subject, *, on_change=None):
             print(f'Android {subject} activity destroyed and recreated in the retained process', flush=True)
             return
         if time.monotonic() > deadline:
-            raise AssertionError(f'Expected FossDrop activity recreation, got {calls}')
+            raise AssertionError(f'Expected {subject} activity recreation for weight {current_font} → {target}, '
+                                 f'got {calls}; PID {original} → {adb("shell", "pidof", PACKAGE)}')
         time.sleep(0.25)
 
 

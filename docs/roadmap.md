@@ -131,7 +131,10 @@ synthetic camera frames do not count as real phones.
   after reopening the browser. Extend this to a process restart: check the
   actual positions of a folder and three files after selecting **Largest first**.
   Simulated UI checks rejected default name order, missing and duplicate rows.
-  AOSP restart result pending; physical phones **UNVERIFIED**.
+  [Run 79][sort-reopen] passed all six sort orders in both locations and
+  restored **Largest first** on reopening. It shared run 78's interruption
+  failure before the separate Settings, process-restart and signed upgrade
+  checks. No signed artifact; physical phones **UNVERIFIED**.
 - [x] Add System, Light and Dark modes and eight colour themes. Save mode and
   colour independently on each installation. `test/appearance_test.dart`
   covers the live preview and preference restoration. Physical-phone behaviour
@@ -199,9 +202,11 @@ synthetic camera frames do not count as real phones.
   without `?` fixed the prompt. [Runs 73][upgrade-first]–[76][text-policy-ci]
   verified the original transfer, first-install time, Dark mode and the inbox
   filename after the x86_64 replacement. All stopped reading the preview.
-  First preview fix: scroll the oldest row fully into view and check the exact
-  title and text with separate or merged accessibility labels. Full AOSP
-  retention pending; physical phones **UNVERIFIED**.
+  [Run 77][upgrade-preview] reached x86_64 1154 but the first preview fix
+  tapped the centre of a 518-pixel-high container, leaving the inbox visible.
+  The second targets the bottom tile and still requires the exact title,
+  complete body and both dialog actions. Full AOSP retention pending;
+  physical phones **UNVERIFIED**.
 - [x] Publish owner-approved [v0.5.1 / Android build 1112][release] from
   `5e655f7` on 30 December 2026. All four jobs in [CI][release-ci] passed,
   including the signed 1111 → 1112 upgrade. The published APK matches the
@@ -274,8 +279,12 @@ synthetic camera frames do not count as real phones.
   without interrupting Flutter's test runner. Locally, a real Dart process
   wrote 64 KiB through the updater before termination. The partial-file hash
   matched before and after, and the next launch made no explicit cleanup call
-  with the native host stubbed. AOSP activity recreation, force-stop and
-  automatic cold-launch cleanup pending; physical phones **UNVERIFIED**.
+  with the native host stubbed. [Run 78][interrupt-first] confirmed the
+  initial partial hash on AOSP but saw no activity recreation. The driver
+  now uses a distinct font weight and resumes the stopped task, requiring
+  destroy/create events, the original PID and a still-active download.
+  [Emulator evidence](android-releases.md#aosp-interrupted-download-and-signed-upgrade-checks).
+  Force-stop and automatic relaunch cleanup pending; phones **UNVERIFIED**.
 - [ ] Verify the new updater cleanup, ABI selection and patch/fallback paths on
   physical phones using the [new updater checklist](android-releases.md#new-updater-verification-checklist).
   **UNVERIFIED**. The owner’s existing-updater confirmation does not cover them.
@@ -407,3 +416,6 @@ repository yet; locate it before choosing the format or migration strategy.
 [notification-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52869186516/job/163670008083
 [patch-installer]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52870246448/job/163673602753
 [text-policy-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52870724411
+[upgrade-preview]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52873402357/job/163684200404
+[interrupt-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52873775528/job/163685442571
+[sort-reopen]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52876758615/job/163695367030

@@ -60,10 +60,15 @@ def find_node(label, *, attribute=None, selected=None, by_line=False, scroll=Fal
     raise AssertionError(f'Could not find {label!r} with selected={selected} in FossDrop')
 
 
-def tap(node):
+def bounds(node):
     x1, y1, x2, y2 = map(int, re.findall(r'-?\d+', node.get('bounds', '')))
-    assert x1 < x2 and y1 < y2, node.attrib
-    adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
+    assert x1 < x2 and y1 < y2, node.get('bounds')
+    return x1, y1, x2, y2
+
+
+def tap(node):
+    left, top, right, bottom = bounds(node)
+    adb('shell', 'input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
 
 
 def listener_port():
@@ -124,14 +129,40 @@ def retained_preview(nodes):
                for sep in ('\n', ', '))
 
 
+def preview_point(row, density):
+    left, top, right, bottom = bounds(row)
+    x = (left + right) // 2
+    if bottom - top <= 120 * density:
+        return x, (top + bottom) // 2
+    # Flutter can give original.txt the bounds of the entire LayoutBuilder
+    # (devices AND inbox). Its centre is above the inbox. Align with the last
+    # row's trailing icon, staying horizontally clear of the Save action.
+    saves = [bounds(n) for n in row.iter('node')
+             if 'Save a copy' in (n.get('text'), n.get('content-desc'))]
+    if saves:
+        start, y1, _, y2 = max(saves, key=lambda b: b[1])
+        assert start > x and top <= y1 < y2 <= bottom, saves
+        return x, (y1 + y2) // 2
+    # AOSP's XML dump can omit IconButton tooltips. At the end of the list
+    # Panel has 16 dp below it and 18 dp inside, then half a two-line tile.
+    return x, bottom - round((16 + 18 + 36) * density)
+
+
 def verify_preview(stage):
     # The oldest file is last. Scroll it clear of the navigation bar before
     # tapping: UIAutomator can already see the title in a clipped row.
-    find_node('original.txt', by_line=True, scroll=True)
-    scroll_down()
-    row = find_node('original.txt', by_line=True)
-    tap(row)
-    print(f'Signed Android {stage}: tapped original.txt at {row.get("bounds")}', flush=True)
+    row = find_node('original.txt', by_line=True, scroll=True)
+    for _ in range(4):
+        scroll_down()
+        previous, row = row, find_node('original.txt', by_line=True)
+        if bounds(previous) == bounds(row):
+            break
+    else:
+        raise AssertionError(f'{stage}: original.txt did not settle at the end of the inbox')
+    dpi = int(re.findall(r'density: (\d+)', adb('shell', 'wm', 'density'))[-1])
+    x, y = preview_point(row, dpi / 160)
+    adb('shell', 'input', 'tap', str(x), str(y))
+    print(f'Signed Android {stage}: tapped original.txt at {x},{y} in {row.get("bounds")}', flush=True)
     deadline = time.monotonic() + 25
     while time.monotonic() < deadline:
         nodes = screen()
@@ -142,7 +173,8 @@ def verify_preview(stage):
         time.sleep(0.25)
     # Log only fixture-specific labels and geometry, never a full UI dump.
     labels = [n.get(attr, '') for n in nodes for attr in ('text', 'content-desc')]
-    seen = [label for label in ('original.txt', RETAINED, 'Close', 'Copy text', 'Recently received')
+    seen = [label for label in ('original.txt', RETAINED, 'Close', 'Copy text', 'Recently received',
+                               'Preview supports small', 'Pair device', 'After x86_64')
             if any(label in value for value in labels)]
     raise AssertionError(f'{stage}: retained preview mismatch; row={row.get("bounds")}, saw {seen}')
 
