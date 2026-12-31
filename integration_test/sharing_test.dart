@@ -242,9 +242,24 @@ void main() {
     );
     expect(await folder.list().length, 2);
 
+    Future<void> toggleSharedText(bool enabled) async {
+      final title = find.text('Auto-accept shared text');
+      final list = find.byType(ListView);
+      await tester.pumpAndSettle();
+      await tester.drag(list, const Offset(0, 1000));
+      await tester.pumpAndSettle();
+      await tester.dragUntilVisible(
+        title.hitTestable(),
+        list,
+        const Offset(0, -160),
+      );
+      await tapVisible(title);
+      await session.settingsSaved;
+      expect(session.autoAcceptText, enabled);
+    }
+
     session.policy(session.peers[route.pin]!, true);
-    session.setAutoAcceptText(false);
-    await session.settingsSaved;
+    await toggleSharedText(false);
     await tester.pumpWidget(const SizedBox.shrink());
     session.dispose();
     session = await Session.open();
@@ -252,8 +267,6 @@ void main() {
     expect(session.background.enabled, isTrue, reason: session.message);
     expect(session.peers[route.pin]?.auto, isTrue);
     expect(session.autoAcceptText, isFalse);
-    session.setAutoAcceptText(true);
-    await session.settingsSaved;
     expect(
       session.inbox.map((item) => item.source.path),
       unorderedEquals([receivedPath, opticalPath]),
@@ -308,6 +321,49 @@ void main() {
     expect(await File(opticalPath).exists(), isFalse);
     expect(await source.exists(), isTrue);
     const note = '  Café 🍵\nhttps://example.org/  ';
+    // This peer can send ordinary files automatically. The independent text
+    // opt-out must still require a decision after restoring the session.
+    final incoming = await File(p.join(temp.path, 'note.txt'))
+        .writeAsString(note);
+    void offerText() {
+      peer.call([
+        'send',
+        identity,
+        '127.0.0.1',
+        '${session.discovery.port}',
+        incoming.path,
+        'Shared text.txt',
+      ]);
+    }
+
+    offerText();
+    await until(() => session.requests.isNotEmpty, 'restored text opt-out');
+    expect(find.text('Text from Test phone'), findsOneWidget);
+    expect(find.text('Shared text.txt'), findsOneWidget);
+    expect(session.inbox, isEmpty);
+    await tester.tap(find.text('Decline'));
+    expect((await event('failed'))[2], contains('declined'));
+    expect(session.requests, isEmpty);
+    expect(session.inbox, isEmpty);
+    expect(await folder.list().isEmpty, isTrue);
+
+    await toggleSharedText(true);
+    offerText();
+    await event('sent');
+    await until(() => session.inbox.isNotEmpty, 'automatic shared text');
+    expect(session.requests, isEmpty);
+    final autoText = session.inbox.single.source;
+    expect(autoText.name, 'Shared text.txt');
+    expect(
+      await File(autoText.path).readAsBytes(),
+      orderedEquals(utf8.encode(note)),
+    );
+    await session.clearRecent();
+    expect(await File(autoText.path).exists(), isFalse);
+    debugPrint(
+      'Native session: restored text opt-out over file auto-accept, declined with empty inbox, re-enabled and verified UTF-8 bytes',
+    );
+
     // On small screens Clear scrolls the header out of the lazy list.
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView), const Offset(0, 1000));

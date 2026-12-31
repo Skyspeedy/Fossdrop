@@ -167,6 +167,12 @@ synthetic camera frames do not count as real phones.
   [Linux, Windows and Android integration][m2signed] verified default
   acceptance and preference persistence.
   Physical-phone behaviour is **UNVERIFIED**.
+- [x] Extend the sharing test to toggle **Auto-accept shared text** through
+  the UI, reopen the session and decline shared text from a peer with automatic
+  file receipt. Re-enable it and check the exact UTF-8 bytes. Local native
+  restart with the saved policy supplied by the harness verified one decline,
+  an empty inbox and automatic receipt of all 35 bytes. Platform UI checks
+  pending; physical phones **UNVERIFIED**.
 - [x] Create the persistent Android signing key and configure both GitHub Actions
   secrets. See [backup and restore](android-releases.md).
 - [x] Complete the pre-publication privacy audit (snapshot `af275f6`). No
