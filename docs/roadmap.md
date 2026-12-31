@@ -105,6 +105,11 @@ synthetic camera frames do not count as real phones.
   share again, choose the peer, verify UTF-8 bytes and check that both draft
   folders disappear. Local native loopback received all 25 bytes from the
   second simulated intent. AOSP pending; physical phones **UNVERIFIED**.
+- [x] Exercise **Save a copy** on an incoming 300,007-byte file. The emulator
+  test cancels once, then saves through DocumentsUI and checks the bytes again
+  after clearing the private inbox. Fourteen local driver tests passed, including
+  refusal to save over a fixture or into the wrong folder. AOSP pending;
+  physical phones **UNVERIFIED**.
 - [x] Implement built-in browsing, folder search, sorting, details, preview,
   multi-select and sharing. Add a **Files** shortcut below **Send** on Android
   and cover both entry points in [AOSP integration CI][files].

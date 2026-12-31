@@ -27,6 +27,7 @@ FONT = 'font_weight_adjustment'
 SHADE = '/data/local/tmp/fossdrop-notification.xml'
 NOTIFICATION_ROW = 'com.android.systemui:id/expandableNotificationRow'
 RECEIVER_UI = '/data/local/tmp/fossdrop-receiver.xml'
+DOCUMENT_UI = '/data/local/tmp/fossdrop-documents.xml'
 
 
 def installer_fixture():
@@ -266,19 +267,20 @@ def receiver_settings(stage):
         raise ValueError(stage)
 
 
+def document_nodes():
+    # During a window transition uiautomator can exit 0 with a null root,
+    # leaving either no file or the previous screen's stale hierarchy.
+    if 'dumped to:' not in adb('shell', 'uiautomator', 'dump', DOCUMENT_UI):
+        return []
+    tree = ET.fromstring(adb('shell', 'cat', DOCUMENT_UI))
+    return [node for node in tree.iter('node') if node.get('package') == 'com.android.documentsui']
+
+
 def tap_document(*labels, allow_restored_folder=False):
     deadline = time.monotonic() + 15
     seen = []
-    path = '/sdcard/fossdrop-ui.xml'
     while time.monotonic() < deadline:
-        # During a window transition uiautomator can exit 0 with a null root,
-        # leaving either no file or the previous screen's stale hierarchy.
-        status = adb('shell', 'uiautomator', 'dump', path)
-        if 'dumped to:' not in status:
-            time.sleep(0.25)
-            continue
-        tree = ET.fromstring(adb('shell', 'cat', path))
-        nodes = [node for node in tree.iter('node') if node.get('package', '').endswith('.documentsui')]
+        nodes = document_nodes()
         seen = [node.get('text') or node.get('content-desc') for node in nodes]
         # ACTION_OPEN_DOCUMENT_TREE can reopen the last file pick's directory
         # without a roots drawer. Require both its name and its contents.
@@ -305,6 +307,35 @@ def open_fixture(*, allow_restored_folder=False):
     device = adb('shell', 'settings', 'get', 'global', 'device_name')
     tap_document(device, 'Internal storage')
     tap_document(FIXTURE)
+
+
+def save_received(*, cancel):
+    if not cancel:
+        open_fixture(allow_restored_folder=True)
+    deadline = time.monotonic() + 25
+    backs = 0
+    while time.monotonic() < deadline:
+        nodes = document_nodes()
+        if backs and any('topResumedActivity=' in line and PACKAGE + '/.MainActivity' in line
+                         for line in adb('shell', 'dumpsys', 'activity', 'activities').splitlines()):
+            return
+        titles = [n.get('text') for n in nodes if n.get('resource-id') == 'android:id/title'
+                  and n.get('class') == 'android.widget.EditText']
+        buttons = [n for n in nodes if n.get('resource-id') == 'android:id/button1'
+                   and n.get('text', '').casefold() == 'save']
+        if titles == ['auto.bin'] and len(buttons) == 1:
+            # Back can first dismiss the keyboard or leave a restored subfolder.
+            if cancel and backs < 4:
+                adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+                backs += 1
+            elif not cancel and buttons[0].get('enabled') == 'true':
+                labels = {n.get('text') or n.get('content-desc') for n in nodes}
+                if {FIXTURE, FILENAME} <= labels:
+                    assert 'auto.bin' not in adb('shell', 'ls', '-1', DOCUMENTS).splitlines(), 'Export already exists'
+                    tap_node(buttons[0])
+                    return
+        time.sleep(0.25)
+    raise AssertionError(f'DocumentsUI did not complete the auto.bin export, cancel={cancel}, backs={backs}')
 
 
 def recreate_activity(subject, *, on_change, weight='100'):
@@ -372,6 +403,8 @@ def check(stage):
         adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
     elif stage == 'offer':
         notifications({1, 2})
+    elif stage in ('save-cancel', 'save-copy'):
+        save_received(cancel=stage == 'save-cancel')
     elif stage == 'notice-home':
         notifications({1, 3})
         adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
@@ -499,7 +532,7 @@ def exercise(server, log):
         updater_pid = None
         try:
             for stage in ('share', 'share-text-again', 'photo', 'pick', 'folder', 'share-image',
-                          'home', 'offer', 'received',
+                          'home', 'offer', 'received', 'save-cancel', 'save-copy',
                           'notice-home', 'notice-decline', 'notice-accept', 'notice-received', 'disabled',
                           'appearance-light', 'appearance-dark', 'appearance-light',
                           'receiver-deny', 'receiver-channel-off', 'receiver-home-deny', 'receiver-offer-deny',
@@ -596,7 +629,7 @@ def run():
                     raise RuntimeError('Flutter DDS failed to start twice')
         finally:
             for args in [('reverse', '--remove', PORT),
-                         ('shell', 'rm', '-f', '/sdcard/fossdrop-updater-ui.xml', RECEIVER_UI),
+                         ('shell', 'rm', '-f', '/sdcard/fossdrop-updater-ui.xml', RECEIVER_UI, DOCUMENT_UI),
                          ('shell', 'dumpsys', 'deviceidle', 'whitelist', '-' + PACKAGE),
                          ('shell', 'run-as', PACKAGE, 'rm', '-f', 'cache/installer-fixture.apk',
                           'cache/installer-fixture.fdpatch', 'cache/installer-fixture.json',

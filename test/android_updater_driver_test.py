@@ -148,6 +148,50 @@ class UpdaterDriver(unittest.TestCase):
                       prompt(driver.APP, title, allow, allow), prompt(driver.APP, title, deny)]:
             self.assertIsNone(driver.receiver_control(wrong, 'Allow'))
 
+    def test_save_copy_cancels_or_saves_only_the_new_inbox_fixture(self):
+        docs = 'com.android.documentsui'
+
+        def picker(*, name='auto.bin', folder=driver.FIXTURE, package=docs, enabled='true'):
+            return self.hierarchy(
+                self.node(docs, folder), self.node(docs, driver.FILENAME),
+                self.node(docs, name, **{'resource-id': 'android:id/title', 'class': 'android.widget.EditText'}),
+                self.node(package, 'SAVE', enabled=enabled, **{'resource-id': 'android:id/button1'}),
+            )
+
+        screens = iter([picker(), picker(), self.hierarchy()])
+        inputs = []
+        files = [driver.FILENAME]
+
+        def adb(*args):
+            if args[:3] == ('shell', 'uiautomator', 'dump'):
+                return 'dumped to: ' + args[3]
+            if args[:2] == ('shell', 'cat'):
+                return next(screens)
+            if args[:3] == ('shell', 'dumpsys', 'activity'):
+                return 'topResumedActivity=' + (driver.PACKAGE + '/.MainActivity' if len(inputs) == 2 else docs)
+            if args[:2] == ('shell', 'input'):
+                inputs.append(args[2:])
+                return ''
+            if args == ('shell', 'ls', '-1', driver.DOCUMENTS):
+                return '\n'.join(files)
+            self.fail(args)
+
+        with patch.object(driver, 'adb', side_effect=adb), patch.object(driver.time, 'sleep'):
+            driver.check('save-cancel')
+            self.assertEqual(inputs, [('keyevent', 'KEYCODE_BACK')] * 2)
+            inputs.clear()
+            screens = iter([picker(), picker(name='wrong.bin'), picker(folder='Other'),
+                            picker(package=driver.PACKAGE), picker(enabled='false'), picker()])
+            driver.check('save-copy')
+            self.assertEqual(inputs, [('tap', '60', '40')])
+            self.assertEqual(list(screens), [])
+            inputs.clear()
+            files.append('auto.bin')
+            screens = iter([picker(), picker()])
+            with self.assertRaisesRegex(AssertionError, 'Export already exists'):
+                driver.check('save-copy')
+            self.assertEqual(inputs, [])
+
     def test_notification_action_requires_matching_sender_and_image_in_one_row(self):
         ui = 'com.android.systemui'
         name = 'notice-accept.png'

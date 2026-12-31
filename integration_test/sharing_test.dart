@@ -1074,10 +1074,40 @@ void main() {
         const Offset(0, -160),
       );
       expect(received, findsOneWidget);
+      final privateCopy = File(session.inbox.single.source.path);
+      final exported = File('/sdcard/000FossDropFixture/auto.bin');
+      for (final stage in ['save-cancel', 'save-copy']) {
+        expect(await exported.exists(), isFalse);
+        await tapVisible(find.byTooltip('Save a copy'));
+        offscreen = true;
+        await android(stage);
+        await until(
+          () => tester.binding.lifecycleState == AppLifecycleState.resumed,
+          'return from $stage',
+        );
+        offscreen = false;
+        await tester.pumpAndSettle();
+        expect(session.inbox.single.source.path, privateCopy.path);
+        expect(await privateCopy.readAsBytes(), orderedEquals(bytes));
+        if (stage == 'save-cancel') {
+          expect(session.message, isNot('Saved auto.bin'));
+          expect(await exported.exists(), isFalse);
+        }
+      }
+      await until(() => session.message == 'Saved auto.bin', 'save receipt');
+      expect(await exported.readAsBytes(), orderedEquals(bytes));
+      await session.clearRecent();
+      expect(session.inbox, isEmpty);
+      expect(await privateCopy.exists(), isFalse);
+      expect(await exported.readAsBytes(), orderedEquals(bytes));
+      await exported.delete();
+      debugPrint(
+        'Android Save a copy: cancelled without writing, then saved all ${bytes.length} bytes and verified them after clearing the inbox',
+      );
     } else {
       session.background.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await session.clearRecent();
     }
-    await session.clearRecent();
     if (emulator) {
       session.policy(session.peers[route.pin]!, false);
       await session.settingsSaved;
