@@ -350,7 +350,9 @@ synthetic camera frames do not count as real phones.
   driver tests passed, including **Cancel**-only taps for all three routes.
   Local socket tests with mocked Android completed all 11 updater steps and
   rejected an out-of-order cancellation before the tap.
-  Actual AOSP retest pending; physical phones **UNVERIFIED**.
+  [Run 100][run100-job] completed all 11 live AOSP stages in order.
+  [Run 100][run100-ci] and [docs-only run 101][run101-ci] passed all four
+  jobs. Physical phones **UNVERIFIED**.
 - [x] Verify installed-base delta updates on AOSP API 35. [Run 66, `a08598e`][delta-ci]
   passed all four jobs. The app selected the x86_64 patch by its installed APK
   hash, reconstructed the [signed build 1132 APK][delta-apk] in a separate file,
@@ -398,7 +400,11 @@ synthetic camera frames do not count as real phones.
   process with unchanged version and first-install time. A local probe with
   simulated UI and Android calls exercised both cleanup paths with the signed
   29,798,903-byte x86_64 build 1198. The driver rejected a wrong digest and
-  a process restart. AOSP pending; physical phones **UNVERIFIED**.
+  a process restart. [Run 102][run102-ci] passed all four jobs.
+  [AOSP][run102-job] verified both exits after the live interruption with
+  the 43,239,809-byte fixture. [Signed build 1204][run102-apk] expires
+  14 January 2027 at 06:30:55 UTC. [Cleanup and upgrade evidence](android-releases.md#signed-build-1204--ci-only).
+  Physical phones **UNVERIFIED**.
 - [x] [Run 98][qr-recovery-job] verified that Android's native identity check
   rejected a valid matching-key APK with a wrong digest and, separately, the
   wrong newer version. Each staged copy was deleted before Settings without
@@ -590,3 +596,9 @@ repository yet; locate it before choosing the format or migration strategy.
 [stream-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52907714068
 [stream-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52907714068/job/163797442030
 [stream-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52907714068/artifacts/18307497815
+[run100-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52909625893
+[run100-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52909625893/job/163803660411
+[run101-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52911208126
+[run102-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52913483999
+[run102-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52913483999/job/163816265422
+[run102-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52913483999/artifacts/18309458430

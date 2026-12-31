@@ -277,6 +277,37 @@ signed-upgrade test stopped at the inbox preview, so this run has no signed
 Android artifact. Neither private patch represents public update savings.
 Physical phones remain **UNVERIFIED**.
 
+## Signed build 1204 — CI only
+
+All four jobs passed in each run on 31 December 2026. Signed artifacts
+expire on 14 January 2027. Times are UTC.
+
+| Run | Commit | Signed artifact | Expiry |
+|---|---|---|---|
+| [100][run100-ci] | `869b508` | [1200][run100-apk] | 06:00:35 |
+| [101][run101-ci] | `dd6aaa5` (docs only) | [1202][run101-apk] | 06:12:59 |
+| [102][run102-ci] | `3bd218e` | [1204][run102-apk] | 06:30:55 |
+
+[Run 100][run100-job] logged all 11 live AOSP stages in order. In
+[run 102][run102-job], cumulative APK/patch downloads were 2/0 after the
+full installer visit, 2/1 after the matching patch and 3/2 after the
+damaged patch required one full fallback. Each visit protected the URI
+until **Cancel**, emptied staging and preserved the installed version.
+
+A live 64 KiB partial survived activity recreation and force-stop, then
+cleared on cold launch. For each of **Cancel update** and Android **Back**
+at **Open installer**, the driver checked the retained 43,239,809-byte
+test APK by SHA-256 after Settings. Both exits emptied staging without
+changing the process, version or first-install time. Package replacement
+cleared staging before reopening. Ordinary cold launch also passed.
+After process restart, direct storage access and Largest first persisted.
+
+Universal 1203 → x86_64 1204 → universal 1204 preserved first-install time,
+Dark, Ocean and the complete `original.txt` preview across both replacements.
+At each stage the shared-text opt-out prompted for approval, the driver
+declined and a file transfer succeeded with the original Linux pairing.
+Physical phones and real cameras **UNVERIFIED**.
+
 ## Signed build 1198 — CI only
 
 [Run 99][stream-ci] (`b7c28fe`, 31 December 2026) passed all four jobs.
@@ -690,3 +721,11 @@ remain outstanding.
 [stream-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52907714068
 [stream-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52907714068/job/163797442030
 [stream-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52907714068/artifacts/18307497815
+[run100-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52909625893
+[run100-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52909625893/job/163803660411
+[run100-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52909625893/artifacts/18307169052
+[run101-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52911208126
+[run101-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52911208126/artifacts/18308955963
+[run102-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52913483999
+[run102-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52913483999/job/163816265422
+[run102-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52913483999/artifacts/18309458430
