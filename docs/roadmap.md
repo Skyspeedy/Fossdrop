@@ -164,6 +164,10 @@ synthetic camera frames do not count as real phones.
   accessible locations, and inline image thumbnails. [AOSP CI][signer-ci]
   opened the system photo picker, checked recent picks after removing a grant,
   and verified an inline thumbnail. Physical-phone behaviour is **UNVERIFIED**.
+- [x] Extend AOSP coverage to open and close a PNG preview in both storage
+  modes, require the decoded thumbnail to be disposed and check temporary
+  copy cleanup. Locally verified the fixture's 2 × 2 dimensions, PNG CRCs
+  and 73-byte SHA-256 input. Emulator pending; phones **UNVERIFIED**.
 - [x] Add **Ongoing notification** and **Unrestricted battery** controls for
   Android background receiving. [AOSP CI][m2signed] verified the default
   ongoing notification, incoming-file alerts and receipt with battery saver on.
@@ -172,9 +176,10 @@ synthetic camera frames do not count as real phones.
 - [x] Exercise **Ongoing notification** and **Unrestricted battery** in the
   emulator driver. Check the incoming alert separately while the ongoing
   category is off, then re-enable it, restart receiving and verify file bytes
-  after the exemption grant. Thirteen local driver tests passed; simulated
-  AOSP Settings rejected wrong apps, categories and unrelated switches and
-  restored the test settings. Emulator result pending; phones **UNVERIFIED**.
+  after the exemption grant. [Run 82][receiver-first] passed analysis and
+  13 host-driver tests on all three platforms, including rejection of wrong
+  apps, categories and unrelated switches. It inherited run 81's Light tap
+  failure before reaching Settings. Emulator pending; phones **UNVERIFIED**.
 - [x] [Run 74, `473e2e6`][notification-ci] verified SystemUI **Decline** and
   **Accept** on AOSP while FossDrop was paused under Battery Saver. Decline
   left the inbox empty, Accept preserved the image bytes and the offer ID
@@ -433,3 +438,4 @@ repository yet; locate it before choosing the format or migration strategy.
 [retention-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52880762091/job/163708624085
 [retention-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52880762091/artifacts/18296420885
 [appearance-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52882064199
+[receiver-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52884066990

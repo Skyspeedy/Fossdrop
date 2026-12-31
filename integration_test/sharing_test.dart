@@ -624,6 +624,40 @@ void main() {
       final staged = File(session.sharing!.path).parent;
       session.select(null);
 
+      Set<String> stagedPaths() => staged.listSync().map((f) => f.path).toSet();
+      const pngHash =
+          '97a3a410c9bca540512251c37ce63982edccbed54c6f2e1d06ec717b9f753e29';
+      Future<void> previewPng({required bool temporary}) async {
+        final before = stagedPaths();
+        final row = find.text('thumbnail.png');
+        await tester.ensureVisible(row);
+        await tester.pumpAndSettle();
+        await tester.longPress(row.hitTestable());
+        final dialog = find.byType(AlertDialog);
+        final picture = find.descendant(
+          of: dialog,
+          matching: find.byType(RawImage),
+        );
+        await until(() => picture.evaluate().isNotEmpty, 'PNG preview');
+        final decoded = tester.widget<RawImage>(picture).image!;
+        expect((decoded.width, decoded.height), (2, 2));
+        expect(decoded.debugDisposed, isFalse);
+        if (temporary) {
+          final copy = File(stagedPaths().difference(before).single);
+          expect(sha256.convert(await copy.readAsBytes()).toString(), pngHash);
+        } else {
+          expect(stagedPaths(), before);
+        }
+        // Wait for the dialog transition without settling the busy indicator.
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.text('Close').hitTestable());
+        await tester.pumpAndSettle();
+        expect(dialog, findsNothing);
+        expect(decoded.debugDisposed, isTrue);
+        expect(stagedPaths(), before);
+        expect(session.sharing, isNull);
+      }
+
       await browseFiles(shortcut: true);
       await tapVisible(find.text('Add location'));
       await android('folder');
@@ -635,6 +669,7 @@ void main() {
         'list granted folder',
       );
       await checkSortOrders();
+      await previewPng(temporary: true);
       Future<void> fileMenu(String name) => tapVisible(
         find.descendant(
           of: find.ancestor(
@@ -675,10 +710,7 @@ void main() {
       expect(attachment.kind, ContentKind.image);
       expect(attachment.name, 'thumbnail.png');
       final original = await File(attachment.path).readAsBytes();
-      expect(
-        sha256.convert(original).toString(),
-        '97a3a410c9bca540512251c37ce63982edccbed54c6f2e1d06ec717b9f753e29',
-      );
+      expect(sha256.convert(original).toString(), pngHash);
       expect(session.transfers, isEmpty);
       await tapVisible(send);
       final imageOffer = await event('offer');
@@ -828,7 +860,6 @@ void main() {
       await tapVisible(find.text('Close'));
       await tester.pumpAndSettle();
 
-      Set<String> stagedPaths() => staged.listSync().map((f) => f.path).toSet();
       final beforePreview = stagedPaths();
       await tester.longPress(find.text('alpha.txt').hitTestable());
       await until(
@@ -920,6 +951,10 @@ void main() {
         'direct listing',
       );
       await checkSortOrders(reopened: true);
+      await previewPng(temporary: false);
+      debugPrint(
+        'Android PNG preview: both thumbnails disposed, only the granted folder made a temporary copy and it was removed',
+      );
       await exerciseEdits('shared:primary', '000FossDropFixture');
       await fileMenu(fixtureName);
       await tester.pumpAndSettle();
