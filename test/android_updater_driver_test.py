@@ -113,6 +113,41 @@ class UpdaterDriver(unittest.TestCase):
             self.assertEqual(taps, [('shell', 'input', 'tap', '60', '40')])
             self.assertEqual(calls.call_args.args, ('shell', 'input', 'keyevent', 'KEYCODE_BACK'))
 
+    def test_receiver_settings_require_the_app_category_and_aligned_switch(self):
+        settings = 'com.android.settings'
+        app = self.node(settings, driver.APP)
+        category = self.node(settings, 'Background receiving')
+        title = self.node(settings, 'Show notifications')
+        other = self.node(settings, checkable='true', checked='true', bounds='[120,150][192,220]')
+        toggle = self.node(settings, checkable='true', checked='true', bounds='[120,18][192,70]')
+
+        def control(*nodes, state='on'):
+            return driver.receiver_control(ET.fromstring(self.hierarchy(*nodes)), state)
+
+        self.assertEqual(control(app, category, title, other, toggle).get('bounds'), '[120,18][192,70]')
+        self.assertIsNone(control(app, category, title, other, toggle, state='off'))
+        self.assertIsNone(control(app, category, title, other))
+        self.assertIsNone(control(app, category, title, toggle, toggle))
+        self.assertIsNone(control(app, self.node(settings, 'Incoming files'), title, toggle))
+        self.assertIsNone(control(self.node(settings, 'Other'), category, title, toggle))
+
+    def test_receiver_battery_decision_only_in_fossdrop_prompt(self):
+        settings = 'com.android.settings'
+        title = self.node(settings, 'Let app always run in background?')
+        allow = self.node(settings, 'ALLOW')
+        deny = self.node(settings, 'Deny')
+
+        def prompt(name, *nodes):
+            body = self.node(settings, f'Allowing {name} to always run in the background may reduce battery life.')
+            return ET.fromstring(self.hierarchy(body, *nodes))
+
+        ui = prompt(driver.APP, title, allow, deny, self.node(driver.PACKAGE, 'Allow'))
+        self.assertEqual(driver.receiver_control(ui, 'Deny').get('text'), 'Deny')
+        self.assertEqual(driver.receiver_control(ui, 'Allow').get('text'), 'ALLOW')
+        for wrong in [prompt('Other', title, allow), prompt(driver.APP, allow),
+                      prompt(driver.APP, title, allow, allow), prompt(driver.APP, title, deny)]:
+            self.assertIsNone(driver.receiver_control(wrong, 'Allow'))
+
     def test_notification_action_requires_matching_sender_and_image_in_one_row(self):
         ui = 'com.android.systemui'
         name = 'notice-accept.png'

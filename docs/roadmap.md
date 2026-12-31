@@ -166,6 +166,12 @@ synthetic camera frames do not count as real phones.
   ongoing notification, incoming-file alerts and receipt with battery saver on.
   Changing the notification category and granting the battery exemption are
   **UNVERIFIED** on physical phones.
+- [x] Exercise **Ongoing notification** and **Unrestricted battery** in the
+  emulator driver. Check the incoming alert separately while the ongoing
+  category is off, then re-enable it, restart receiving and verify file bytes
+  after the exemption grant. Thirteen local driver tests passed; simulated
+  AOSP Settings rejected wrong apps, categories and unrelated switches and
+  restored the test settings. Emulator result pending; phones **UNVERIFIED**.
 - [x] [Run 74, `473e2e6`][notification-ci] verified SystemUI **Decline** and
   **Accept** on AOSP while FossDrop was paused under Battery Saver. Decline
   left the inbox empty, Accept preserved the image bytes and the offer ID

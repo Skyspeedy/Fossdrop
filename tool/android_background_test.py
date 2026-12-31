@@ -17,6 +17,7 @@ import android_update_test
 
 
 PACKAGE = 'org.fossdrop.fossdrop'
+APP = (Path(__file__).resolve().parents[1] / 'app_name.txt').read_text().strip()
 PORT = 'tcp:48131'
 # Sort before Android's stock folders even on the small AOSP display.
 FIXTURE = '000FossDropFixture'
@@ -25,6 +26,7 @@ DOCUMENTS = f'/sdcard/{FIXTURE}'
 FONT = 'font_weight_adjustment'
 SHADE = '/data/local/tmp/fossdrop-notification.xml'
 NOTIFICATION_ROW = 'com.android.systemui:id/expandableNotificationRow'
+RECEIVER_UI = '/data/local/tmp/fossdrop-receiver.xml'
 
 
 def installer_fixture():
@@ -166,6 +168,104 @@ def battery_saver(enabled):
           'AOSP battery saver off and battery simulation reset before updater test', flush=True)
 
 
+def receiver_control(root, action):
+    """Only target FossDrop's own AOSP power prompt or status category."""
+    nodes = [n for n in root.iter('node') if n.get('package') == 'com.android.settings']
+    labels = {n.get('text', '') for n in nodes}
+    if action in ('Allow', 'Deny'):
+        if ('Let app always run in background?' not in labels
+                or not any(label.startswith(f'Allowing {APP} to always run in the background') for label in labels)):
+            return None
+        buttons = [n for n in nodes if n.get('enabled') == 'true'
+                   and n.get('text', '').casefold() == action.casefold()]
+        return buttons[0] if len(buttons) == 1 else None
+    if action not in ('on', 'off'):
+        raise ValueError(action)
+    if not {APP, 'Background receiving', 'Show notifications'} <= labels:
+        return None
+    # Other rows can also have switches (e.g. vibration). Match only the
+    # switch vertically aligned with this category's main label.
+    titles = [n for n in nodes if n.get('text') == 'Show notifications']
+    if len(titles) != 1:
+        return None
+    _, top, _, bottom = android_update_test.bounds(titles[0])
+    switches = []
+    for node in nodes:
+        if node.get('checkable') == 'true':
+            _, y1, _, y2 = android_update_test.bounds(node)
+            if y1 < bottom and top < y2:
+                switches.append(node)
+    if (len(switches) == 1 and switches[0].get('enabled') == 'true'
+            and switches[0].get('checked') == ('true' if action == 'on' else 'false')):
+        return switches[0]
+    return None
+
+
+def receiver_node(action):
+    deadline = time.monotonic() + 20
+    seen = []
+    while time.monotonic() < deadline:
+        if 'dumped to:' in adb('shell', 'uiautomator', 'dump', RECEIVER_UI):
+            root = ET.fromstring(adb('shell', 'cat', RECEIVER_UI))
+            node = receiver_control(root, action)
+            if node is not None:
+                return node
+            settings = [n for n in root.iter('node') if n.get('package') == 'com.android.settings']
+            labels = [n.get('text', '') for n in settings]
+            seen = {'labels': [s for s in [APP, 'Background receiving', 'Show notifications', 'Allow', 'Deny']
+                               if any(s.casefold() in label.casefold() for label in labels)],
+                    'switches': [(n.get('resource-id'), n.get('checked')) for n in settings
+                                 if n.get('checkable') == 'true']}
+        time.sleep(0.25)
+    raise AssertionError(f'No matching FossDrop receiver control for {action}; Settings switches: {seen}')
+
+
+def battery_exempt():
+    state = adb('shell', 'dumpsys', 'deviceidle', 'whitelist', '=' + PACKAGE)
+    assert state in ('true', 'false'), 'Missing AOSP device-idle result for FossDrop'
+    return state == 'true'
+
+
+def receiver_settings(stage):
+    if stage in ('receiver-deny', 'receiver-allow'):
+        notifications({1, 3})
+        assert not battery_exempt()
+        grant = stage == 'receiver-allow'
+        tap_node(receiver_node('Allow' if grant else 'Deny'))
+        deadline = time.monotonic() + 10
+        while True:
+            activities = adb('shell', 'dumpsys', 'activity', 'activities')
+            if any('topResumedActivity=' in line and PACKAGE + '/.MainActivity' in line
+                   for line in activities.splitlines()) and battery_exempt() == grant:
+                break
+            if time.monotonic() > deadline:
+                raise AssertionError(f'Android did not return with battery exemption={grant}')
+            time.sleep(0.25)
+        print(f'Android receiver Settings: battery exemption={grant}', flush=True)
+    elif stage in ('receiver-channel-off', 'receiver-channel-on'):
+        enable = stage.endswith('-on')
+        tap_node(receiver_node('off' if enable else 'on'))
+        receiver_node('on' if enable else 'off')
+        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+        print(f'Android receiver Settings: ongoing category enabled={enable}', flush=True)
+    elif stage in ('receiver-home-deny', 'receiver-home-allow'):
+        notifications({1, 3} if stage.endswith('-allow') else {3})
+        adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
+    elif stage in ('receiver-offer-deny', 'receiver-offer-allow'):
+        grant = stage.endswith('-allow')
+        assert battery_exempt() == grant
+        notifications({1, 2, 3} if grant else {2, 3})
+        adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.MainActivity')
+        notifications({1, 3} if grant else {3})
+    elif stage == 'receiver-stopped':
+        notifications({3})
+        if battery_exempt():
+            adb('shell', 'dumpsys', 'deviceidle', 'whitelist', '-' + PACKAGE)
+            assert not battery_exempt()
+    else:
+        raise ValueError(stage)
+
+
 def tap_document(*labels, allow_restored_folder=False):
     deadline = time.monotonic() + 15
     seen = []
@@ -290,6 +390,8 @@ def check(stage):
         mode = 'yes' if stage == 'appearance-dark' else 'no'
         adb('shell', 'cmd', 'uimode', 'night', mode)
         assert 'Night mode: ' + mode in adb('shell', 'cmd', 'uimode', 'night')
+    elif stage.startswith('receiver-'):
+        receiver_settings(stage)
     elif stage == 'updater-fixture':
         stage_file(installer_fixture(), 'installer-fixture.apk')
     elif stage in ('updater-settings-denied', 'updater-settings-granted'):
@@ -396,8 +498,11 @@ def exercise(server, log):
         updater_pid = None
         try:
             for stage in ('share', 'photo', 'pick', 'folder', 'share-image', 'home', 'offer', 'received',
-                           'notice-home', 'notice-decline', 'notice-accept', 'notice-received', 'disabled',
+                          'notice-home', 'notice-decline', 'notice-accept', 'notice-received', 'disabled',
                           'appearance-light', 'appearance-dark', 'appearance-light',
+                          'receiver-deny', 'receiver-channel-off', 'receiver-home-deny', 'receiver-offer-deny',
+                          'receiver-channel-on', 'receiver-stopped', 'receiver-allow', 'receiver-home-allow',
+                          'receiver-offer-allow', 'receiver-stopped',
                           'updater-fixture', 'updater-settings-denied', 'updater-settings-granted',
                           'updater-installer-open', 'updater-installer-cancel', 'updater-installer-patch',
                           'updater-installer-open', 'updater-installer-cancel', 'updater-delta'):
@@ -455,6 +560,7 @@ def run():
         original_font = adb('shell', 'settings', 'get', 'secure', FONT)
         original_night = adb('shell', 'cmd', 'uimode', 'night').split()[-1]
         assert original_night in ('no', 'yes', 'auto'), original_night
+        assert not battery_exempt(), 'Run on a fresh AOSP emulator'
         try:
             # Changing this app op can restart the app. Set it before launching
             # Flutter, while the installed test package is still stopped.
@@ -488,7 +594,8 @@ def run():
                     raise RuntimeError('Flutter DDS failed to start twice')
         finally:
             for args in [('reverse', '--remove', PORT),
-                         ('shell', 'rm', '-f', '/sdcard/fossdrop-updater-ui.xml'),
+                         ('shell', 'rm', '-f', '/sdcard/fossdrop-updater-ui.xml', RECEIVER_UI),
+                         ('shell', 'dumpsys', 'deviceidle', 'whitelist', '-' + PACKAGE),
                          ('shell', 'run-as', PACKAGE, 'rm', '-f', 'cache/installer-fixture.apk',
                           'cache/installer-fixture.fdpatch', 'cache/installer-fixture.json',
                           'cache/delta-fixture.json', 'cache/delta-fixture.fdpatch', 'cache/delta-fixture.apk'),

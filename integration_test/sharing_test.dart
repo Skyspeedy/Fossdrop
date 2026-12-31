@@ -1089,6 +1089,83 @@ void main() {
       debugPrint(
         'Android appearance: System followed light → dark → light and kept Ocean',
       );
+
+      Future<void> resume(String stage) async {
+        await until(
+          () => tester.binding.lifecycleState == AppLifecycleState.resumed,
+          stage,
+        );
+        offscreen = false;
+        await tester.pumpAndSettle();
+        expect(session.background.enabled, isTrue, reason: session.message);
+      }
+
+      Future<void> receiverSetting(String title, String stage) async {
+        final button = find.text(title);
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
+        final driver = android('receiver-$stage');
+        offscreen = true;
+        await tester.tap(button.hitTestable());
+        await driver;
+        await resume(stage);
+      }
+
+      for (final decision in ['deny', 'allow']) {
+        final denied = decision == 'deny';
+        await session.background.setEnabled(true);
+        expect(session.background.enabled, isTrue, reason: session.message);
+        await tester.pumpAndSettle();
+        await receiverSetting('Unrestricted battery', decision);
+        if (denied) {
+          await receiverSetting('Ongoing notification', 'channel-off');
+        }
+        offscreen = true;
+        await android('receiver-home-$decision');
+        await until(
+          () => tester.binding.lifecycleState == AppLifecycleState.paused,
+          'pause after battery $decision',
+        );
+        final name = 'battery-$decision.bin';
+        peer.call([
+          'send',
+          identity,
+          '127.0.0.1',
+          '${session.discovery.port}',
+          source.path,
+          name,
+        ]);
+        await until(() => session.requests.isNotEmpty, 'offer after $decision');
+        expect(session.requests.values.single.label, name);
+        expect(session.inbox, isEmpty);
+        expect(tester.binding.lifecycleState, AppLifecycleState.paused);
+        await android('receiver-offer-$decision');
+        await resume('return after battery $decision');
+        expect(find.text(name), findsOneWidget);
+        if (denied) {
+          await tester.tap(find.text('Decline'));
+          expect((await event('failed'))[2], contains('declined'));
+          expect(await folder.list().isEmpty, isTrue);
+          await tester.pumpAndSettle();
+          await receiverSetting('Ongoing notification', 'channel-on');
+        } else {
+          await tester.tap(find.text('Accept'));
+          await event('sent');
+          await until(() => session.inbox.isNotEmpty, 'battery receipt');
+          final file = session.inbox.single.source;
+          expect(file.name, name);
+          expect(await File(file.path).readAsBytes(), orderedEquals(bytes));
+          await session.clearRecent();
+        }
+        expect(session.requests, isEmpty);
+        expect(session.inbox, isEmpty);
+        await session.background.setEnabled(false);
+        expect(session.background.enabled, isFalse);
+        await android('receiver-stopped');
+      }
+      debugPrint(
+        'Android receiver Settings: offer with ongoing category off after battery denial, then restored category and verified bytes after grant',
+      );
     }
     session.remove(session.peers[route.pin]!);
     await event('removed');
