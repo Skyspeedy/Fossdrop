@@ -1,4 +1,4 @@
-"""Check cold-launch and package-replaced cleanup using only the debug sandbox.
+"""Check interrupted and retained updates using only the debug sandbox.
 
 No root or extra app permissions. Run after Android Flutter integration and
 before the persistent-key upgrade test removes the disposable debug package.
@@ -8,11 +8,13 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import time
 
-from android_background_test import FONT, recreate_activity
+from android_background_test import (FONT, UPDATER_UI, installer_fixture, installer_version,
+                                     recreate_activity, release_metadata, source_permission, stage_file)
+from android_update_test import PACKAGE, UI_DUMP, find_node, info, tap
 
-PACKAGE = 'org.fossdrop.fossdrop'
 STATE = 'cache/interrupt-state'
 
 
@@ -76,6 +78,49 @@ def interrupted_download():
             adb('shell', 'settings', 'put', 'secure', FONT, font)
 
 
+def retained_download():
+    # AOSP can kill the process on revocation. Reset access only while this
+    # disposable entry point is stopped, never during Flutter integration.
+    fixture = installer_fixture()
+    version = installer_version()
+    before = info()
+    assert version > before[0]
+    with fixture.open('rb') as stream:
+        digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+    name = f'{version}-{digest}.apk'
+    asset = {'name': f'fossdrop-android-{version}.apk', 'size': fixture.stat().st_size, 'sha256': digest}
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            stage_file(fixture, 'retained.apk')
+            stage_file(release_metadata(Path(tmp), 'v-retained', [asset]), 'retained.json')
+        for action in ('Cancel update', 'Back'):
+            adb('shell', 'am', 'force-stop', PACKAGE)
+            adb('shell', 'appops', 'set', PACKAGE, 'REQUEST_INSTALL_PACKAGES', 'deny')
+            launch()
+            pid = adb('shell', 'pidof', PACKAGE)
+            tap(find_node('Check for updates'))
+            tap(find_node('Download and install', scroll=True))
+            source_permission(grant=True)
+            assert find_node('Open installer', scroll=True).get('enabled') == 'true'
+            assert adb('shell', 'run-as', PACKAGE, 'ls', '-A', 'cache/updates') == name
+            assert adb('shell', 'run-as', PACKAGE, 'sha256sum', 'cache/updates/' + name).split()[0] == digest
+            if action == 'Cancel update':
+                tap(find_node('Cancel update', scroll=True))
+                assert find_node('Download and install', scroll=True).get('enabled') == 'true'
+            else:
+                adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+                find_node('Update page closed')
+            cleared(f'{action} after Settings retained the verified {asset["size"]}-byte APK')
+            assert adb('shell', 'pidof', PACKAGE) == pid, 'Cleanup must not depend on a cold start'
+            assert info() == before
+            print(f'Android retained APK: {action} kept the same process, version and first install time', flush=True)
+    finally:
+        adb('shell', 'am', 'force-stop', PACKAGE)
+        adb('shell', 'appops', 'set', PACKAGE, 'REQUEST_INSTALL_PACKAGES', 'default')
+        adb('shell', 'run-as', PACKAGE, 'rm', '-f', 'cache/retained.apk', 'cache/retained.json')
+        adb('shell', 'rm', '-f', UI_DUMP, UPDATER_UI)
+
+
 def seed():
     adb('shell', 'run-as', PACKAGE, 'mkdir', '-p', 'cache/updates/download-stale')
     adb('shell', 'run-as', PACKAGE, 'touch', 'cache/updates/stale.apk',
@@ -94,6 +139,7 @@ def cleared(stage):
 
 def main():
     interrupted_download()
+    retained_download()
     debug = Path(os.environ['RUNNER_TEMP']) / 'fossdrop-normal-debug.apk'
     # Restore the ordinary entry point after Flutter's integration-test APK.
     assert 'Success' in adb('install', '-r', '-t', debug)

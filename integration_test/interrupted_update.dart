@@ -1,15 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 // A separate debug entry point: force-stopping it cannot interrupt flutter test.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:fossdrop/app_updates.dart';
+import 'package:fossdrop/update_page.dart';
 
 import 'update_http.dart';
+
+// A separate process for each permission grant: revoking the app op between
+// cases can kill the app. The driver leaves the real UpdatePage via Back or
+// Cancel update, without ever tapping Open installer.
+void _retainedUpdate(File metadata, File fixture) {
+  final release = jsonDecode(metadata.readAsStringSync()) as Map;
+  final asset = (release['assets'] as List).single as Map;
+  final responses = {
+    Uri.https('api.github.com', '/repos/Skyspeedy/Fossdrop/releases/latest'):
+        metadata,
+    Uri.parse(asset['browser_download_url'] as String): fixture,
+  };
+  HttpOverrides.global = UpdateNetwork((uri) {
+    final file = responses.remove(uri);
+    if (file == null) throw StateError('Unexpected request: $uri');
+    return UpdateResponse(file.openRead(), file.lengthSync());
+  });
+  runApp(
+    MaterialApp(
+      home: const Scaffold(body: Center(child: Text('Update page closed'))),
+      initialRoute: '/updates',
+      routes: {'/updates': (_) => const UpdatePage()},
+    ),
+  );
+}
 
 Future<void> main() async {
   runApp(const SizedBox.shrink());
@@ -31,6 +58,11 @@ Future<void> main() async {
   final state = File('${apk.parent.parent.path}/interrupt-state');
   if (await state.exists()) {
     await state.writeAsString('reopened');
+    return;
+  }
+  final metadata = File('${state.parent.path}/retained.json');
+  if (await metadata.exists()) {
+    _retainedUpdate(metadata, File('${state.parent.path}/retained.apk'));
     return;
   }
 

@@ -121,7 +121,10 @@ the update page cancels the pending update unless Android still owns that URI.
    an eligible patch, confirm Android’s install, and verify retained app data.
 3. Cancel a download and Android’s installer separately; check the update cache
    is empty. Decline unknown-source permission, then repeat with permission
-   granted and verify **Open installer** still works.
+   granted. At **Open installer**, try **Cancel update** and leaving **App
+   updates** with Back on separate attempts. Both should clear the retained
+   APK. Verify **Open installer** reuses the file on a third attempt. Turn
+   **Allow from this source** off before each attempt to get the Settings prompt.
 4. Interrupt/kill during a download and reopen without visiting App updates;
    verify cleanup. After a successful update, verify no update APK remains.
 5. Use automated fixtures for corrupt/missing/wrong-base/wrong-target patches;
@@ -273,6 +276,32 @@ patch fallback, cancellation and automatic cleanup also passed. The later
 signed-upgrade test stopped at the inbox preview, so this run has no signed
 Android artifact. Neither private patch represents public update savings.
 Physical phones remain **UNVERIFIED**.
+
+## Signed build 1198 — CI only
+
+[Run 99][stream-ci] (`b7c28fe`, 31 December 2026) passed all four jobs.
+[Signed `android-99`][stream-apk] expires **14 January 2027 at 05:43:32 UTC**.
+Android, Linux and Windows each passed all ten Flutter updater tests. The new
+`mid-stream failures respect cancellation and allow retry` test interrupted
+both responses halfway through. Cancellation skipped fallback. After two
+disconnects the cache was empty, and retrying the same offer fetched the
+correct complete APK without another lookup. HTTP and Android calls in this
+test were simulated.
+
+The [AOSP log][stream-job] recorded real installer cancellations at 05:38:38,
+05:38:56 and 05:39:05 UTC. The retained APK, private 14,448,298-byte patch and
+damaged patch with one 43,239,809-byte fallback each passed URI protection and
+cleanup. The separate damaged 29,798,903-byte fallback was rejected. Restart
+and replacement cleanup passed. Both QR modes recovered all 513 bytes; pause
+survived Home. Universal 1197 → x86_64 1198 → universal 1198 retained the full
+preview, Linux pairing, first-install time, Dark and Ocean. All three stages
+prompted and declined shared text with the opt-out set once, then accepted
+an ordinary file from the same peer.
+
+CI reconstructed all eight patch routes. An independent download matched the
+ZIP SHA-256 `f71d389139ca77f018bb93bc99c4124a6ea0380359ff0c6c196fff369dcb38e5`,
+all 12 reported asset sizes and hashes, and all four APKs' ABI contents and
+pinned certificate. Physical phones and real cameras **UNVERIFIED**.
 
 ## Signed build 1196 — CI only
 
@@ -658,3 +687,6 @@ remain outstanding.
 [qr-recovery-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52905888985
 [qr-recovery-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52905888985/job/163791475013
 [qr-recovery-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52905888985/artifacts/18305927971
+[stream-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52907714068
+[stream-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52907714068/job/163797442030
+[stream-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52907714068/artifacts/18307497815

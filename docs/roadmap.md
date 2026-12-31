@@ -382,11 +382,23 @@ synthetic camera frames do not count as real phones.
   unchanged and **Download and install** enabled. [Signed build 1176][fallback-apk]
   expires 14 January 2027 at 03:59:00 UTC. [Evidence](android-releases.md#aosp-rejection-of-a-damaged-complete-apk).
   Physical phones **UNVERIFIED**.
-- [x] Verify mid-stream network failure during both patch and fallback. All ten
-  local Dart updater tests passed. With [signed 1112 → 1118 fixtures](android-releases.md#verified-updater-build-1118--ci-only),
+- [x] Verify mid-stream network failure during both patch and fallback.
+  [Run 99, `b7c28fe`][stream-ci] passed all four jobs, including all ten
+  Flutter updater tests on Android, Linux and Windows. [AOSP][stream-job]
+  repeated run 98's QR recovery, three installer cancellations, cleanup and
+  signed data retention. [Signed build 1198][stream-apk] expires
+  14 January 2027 at 05:43:32 UTC. [Evidence](android-releases.md#signed-build-1198--ci-only).
+  With local [signed 1112 → 1118 fixtures](android-releases.md#verified-updater-build-1118--ci-only),
   all four targets left empty staging on failure. Cancellation skipped fallback;
   retrying the interrupted offer without another lookup recovered the exact
   signed APK. Android calls were stubbed; physical phones **UNVERIFIED**.
+- [x] Add two AOSP checks for leaving a verified APK at **Open installer**.
+  After granting source permission, verify the staged SHA-256, then use
+  **Cancel update** or Android **Back**. Require empty staging in the same
+  process with unchanged version and first-install time. A local probe with
+  simulated UI and Android calls exercised both cleanup paths with the signed
+  29,798,903-byte x86_64 build 1198. The driver rejected a wrong digest and
+  a process restart. AOSP pending; physical phones **UNVERIFIED**.
 - [x] [Run 98][qr-recovery-job] verified that Android's native identity check
   rejected a valid matching-key APK with a wrong digest and, separately, the
   wrong newer version. Each staged copy was deleted before Settings without
@@ -575,3 +587,6 @@ repository yet; locate it before choosing the format or migration strategy.
 [qr-recovery-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52905888985
 [qr-recovery-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52905888985/job/163791475013
 [qr-recovery-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52905888985/artifacts/18305927971
+[stream-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52907714068
+[stream-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52907714068/job/163797442030
+[stream-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52907714068/artifacts/18307497815

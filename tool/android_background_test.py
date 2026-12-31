@@ -28,6 +28,7 @@ SHADE = '/data/local/tmp/fossdrop-notification.xml'
 NOTIFICATION_ROW = 'com.android.systemui:id/expandableNotificationRow'
 RECEIVER_UI = '/data/local/tmp/fossdrop-receiver.xml'
 DOCUMENT_UI = '/data/local/tmp/fossdrop-documents.xml'
+UPDATER_UI = '/sdcard/fossdrop-updater-ui.xml'
 
 
 def installer_fixture():
@@ -45,6 +46,17 @@ def stage_file(source, name):
                        stdin=stream, check=True, timeout=60)
 
 
+def release_metadata(root, tag, assets):
+    prefix = f'https://github.com/Skyspeedy/Fossdrop/releases/download/{tag}/'
+    metadata = root / 'release.json'
+    metadata.write_text(json.dumps({
+        'tag_name': tag, 'draft': False, 'prerelease': False,
+        'assets': [{'name': item['name'], 'size': item['size'], 'digest': 'sha256:' + item['sha256'],
+                    'browser_download_url': prefix + item['name']} for item in assets],
+    }))
+    return metadata
+
+
 def delta_fixture(root, base, version, apk, name, *, apks=None):
     """Build a private patch from the running Flutter test build outside the CI artifacts."""
     bases, output = root / 'base', root / 'output'
@@ -60,14 +72,7 @@ def delta_fixture(root, base, version, apk, name, *, apks=None):
         target, = (item for item in apks if item['abi'] == 'x86_64')
         assert report['apks'] == [target], 'Signed CI target does not match the size report'
     patch, = report['patches']
-    tag = 'v-delta-fixture'
-    prefix = f'https://github.com/Skyspeedy/Fossdrop/releases/download/{tag}/'
-    metadata = root / 'release.json'
-    metadata.write_text(json.dumps({
-        'tag_name': tag, 'draft': False, 'prerelease': False,
-        'assets': [{'name': item['name'], 'size': item['size'], 'digest': 'sha256:' + item['sha256'],
-                    'browser_download_url': prefix + item['name']} for item in [*apks, patch]],
-    }))
+    metadata = release_metadata(root, 'v-delta-fixture', [*apks, patch])
     return metadata, output / patch['name']
 
 
@@ -434,11 +439,7 @@ def check(stage):
         stage_file(installer_fixture(), 'installer-fixture.apk')
     elif stage in ('updater-settings-denied', 'updater-settings-granted'):
         # The app requests this stage while the download is still in progress.
-        toggle = updater_node('settings', checked=False, timeout=45)
-        if stage == 'updater-settings-granted':
-            tap_node(toggle)
-            updater_node('settings', checked=True)
-        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+        source_permission(grant=stage == 'updater-settings-granted')
     elif stage in ('updater-installer-full-open', 'updater-installer-patch-open',
                    'updater-installer-fallback-open'):
         # The second visit reconstructs the APK; the third retries via fallback.
@@ -471,14 +472,21 @@ def check(stage):
         raise ValueError(f'Unexpected Android integration stage: {stage}')
 
 
+def source_permission(*, grant):
+    toggle = updater_node('settings', checked=False, timeout=45)
+    if grant:
+        tap_node(toggle)
+        updater_node('settings', checked=True)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+
+
 def updater_node(screen, *, checked=None, label=None, timeout=20):
     """Only interact with the real Settings switch or installer Cancel button."""
     deadline = time.monotonic() + timeout
-    path = '/sdcard/fossdrop-updater-ui.xml'
     seen = []
     while time.monotonic() < deadline:
-        if 'dumped to:' in adb('shell', 'uiautomator', 'dump', path):
-            root = ET.fromstring(adb('shell', 'cat', path))
+        if 'dumped to:' in adb('shell', 'uiautomator', 'dump', UPDATER_UI):
+            root = ET.fromstring(adb('shell', 'cat', UPDATER_UI))
             nodes = [node for node in root.iter('node') if node.get('enabled') == 'true'
                      and (node.get('package') == 'com.android.settings' if screen == 'settings'
                           else node.get('package', '').endswith('.packageinstaller'))]
@@ -638,7 +646,7 @@ def run():
                     raise RuntimeError('Flutter DDS failed to start twice')
         finally:
             for args in [('reverse', '--remove', PORT),
-                         ('shell', 'rm', '-f', '/sdcard/fossdrop-updater-ui.xml', RECEIVER_UI, DOCUMENT_UI),
+                         ('shell', 'rm', '-f', UPDATER_UI, RECEIVER_UI, DOCUMENT_UI),
                          ('shell', 'dumpsys', 'deviceidle', 'whitelist', '-' + PACKAGE),
                          ('shell', 'run-as', PACKAGE, 'rm', '-f', 'cache/installer-fixture.apk',
                           'cache/installer-fixture.fdpatch', 'cache/installer-fixture.json',
