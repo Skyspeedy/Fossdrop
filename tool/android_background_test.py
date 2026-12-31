@@ -426,6 +426,10 @@ def check(stage):
         assert 'Night mode: ' + mode in adb('shell', 'cmd', 'uimode', 'night')
     elif stage.startswith('receiver-'):
         receiver_settings(stage)
+    elif stage == 'optical-home':
+        adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
+    elif stage == 'optical-return':
+        adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.MainActivity')
     elif stage == 'updater-fixture':
         stage_file(installer_fixture(), 'installer-fixture.apk')
     elif stage in ('updater-settings-denied', 'updater-settings-granted'):
@@ -537,7 +541,7 @@ def exercise(server, log):
                           'appearance-light', 'appearance-dark', 'appearance-light',
                           'receiver-deny', 'receiver-channel-off', 'receiver-home-deny', 'receiver-offer-deny',
                           'receiver-channel-on', 'receiver-stopped', 'receiver-allow', 'receiver-home-allow',
-                          'receiver-offer-allow', 'receiver-stopped',
+                          'receiver-offer-allow', 'receiver-stopped', 'optical-home', 'optical-return',
                           'updater-fixture', 'updater-settings-denied', 'updater-settings-granted',
                           'updater-installer-open', 'updater-installer-cancel', 'updater-installer-patch',
                           'updater-installer-open', 'updater-installer-cancel', 'updater-delta'):

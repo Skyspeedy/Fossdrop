@@ -157,6 +157,11 @@ synthetic camera frames do not count as real phones.
 - [x] Implement direct file QR without pairing or connection, separate from the
   pairing QR. Automated reconstruction tests pass; physical-camera transfer is
   **UNVERIFIED**.
+- [x] Add an AOSP check that decodes the app's painted file QR after peer
+  removal, pauses across Home and return, then resumes in multicolour. Local
+  synthetic pixel checks at 288, 328 and 418 dp recovered the same transfer ID,
+  filename and 513 bytes in both modes. AOSP display pending; real cameras and
+  physical phones **UNVERIFIED**.
 - [x] M2 app build `fbdd5aa`: [all four CI jobs passed][m2final]. AOSP verified
   edits in both a document tree and direct storage, checked preview preserved
   the original, and exercised all sort choices using the responsive sort

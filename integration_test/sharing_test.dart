@@ -23,6 +23,7 @@ import 'package:fossdrop/optical_view.dart';
 import 'package:fossdrop/session.dart';
 
 import 'android_updates.dart';
+import 'optical_display.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -1273,6 +1274,68 @@ void main() {
     session.remove(session.peers[route.pin]!);
     await event('removed');
     await session.settingsSaved;
+    if (emulator) {
+      expect(session.peers, isEmpty);
+      expect(session.background.enabled, isFalse);
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, 1000));
+      await tester.pumpAndSettle();
+      session.select(Source.local(sample.path));
+      await tester.pumpAndSettle();
+      final direct = find.text('Send directly by QR');
+      expect(direct, findsNothing);
+      session.enableOptical(true);
+      await tester.pumpAndSettle();
+      await tapVisible(direct);
+      await tester.pumpAndSettle();
+      Future<void> displayAction(String name, {bool up = false}) async {
+        final button = find.text(name);
+        await tester.dragUntilVisible(
+          button.hitTestable(),
+          find.byType(ListView),
+          Offset(0, up ? 160 : -160),
+        );
+        await tapVisible(button);
+        await tester.pumpAndSettle();
+      }
+
+      final mono = await readDisplayedFile(tester, false);
+      expect(mono.name, p.basename(sample.path));
+      expect(mono.bytes, orderedEquals(opticalBytes));
+      await displayAction('Pause display');
+      expect(find.text('Display paused'), findsOneWidget);
+      offscreen = true;
+      await android('optical-home');
+      await until(
+        () => tester.binding.lifecycleState == AppLifecycleState.paused,
+        'Home while file QR paused',
+      );
+      await android('optical-return');
+      await until(
+        () => tester.binding.lifecycleState == AppLifecycleState.resumed,
+        'return to file QR',
+      );
+      offscreen = false;
+      await tester.pumpAndSettle();
+      expect(find.text('Display paused'), findsOneWidget);
+      expect(find.textContaining('Looping blocks'), findsNothing);
+      await displayAction('Multicolour', up: true);
+      expect(find.text('Display paused'), findsOneWidget);
+      await displayAction('Resume display');
+      final colour = await readDisplayedFile(tester, true);
+      expect(colour.id, mono.id);
+      expect(colour.name, mono.name);
+      expect(colour.bytes, orderedEquals(opticalBytes));
+      await displayAction('Close');
+      expect(find.byType(OpticalSend), findsNothing);
+      expect(session.sharing!.path, sample.path);
+      expect(session.transfers, isEmpty);
+      expect(session.peers, isEmpty);
+      expect(session.inbox, isEmpty);
+      debugPrint(
+        'Android file QR: read all ${mono.bytes.length} bytes from unpaired monochrome and multicolour display pixels; pause survived Home and return',
+      );
+    }
     await tester.pumpWidget(const SizedBox.shrink());
     debugPrint('Native session: verified background receipt and peer removal');
   });
