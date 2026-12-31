@@ -270,6 +270,10 @@ synthetic camera frames do not count as real phones.
   production Dart updater with only Android platform calls stubbed. Build 1110
   was offered 1112; equal/newer builds were not. Streaming size/SHA-256 validation
   passed and the download matched the CI APK byte-for-byte.
+- [x] Run the original public 1112 updater against [build 1118's mixed assets](android-releases.md#verified-updater-build-1118--ci-only).
+  All 13 list rotations selected the universal APK. The single download matched
+  all 78,657,095 signed bytes by SHA-256. Missing and duplicate universal APKs
+  were rejected. Local fixtures only; physical phones **UNVERIFIED**.
 - [x] Owner confirmed the existing real-app download, installation and signing
   flow works. Preserve this baseline. Phone model/Android version and a separate
   retained-data result were not recorded; do not extend this confirmation to

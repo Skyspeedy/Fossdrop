@@ -437,6 +437,15 @@ CI version code, so its tiny patches are **not typical release savings**.
 Build 1112 cannot apply these patches itself; it needs one complete update to
 obtain the new updater. Do not open or install `.fdpatch` files manually.
 
+**Compatibility with public build 1112.** A local test ran the unmodified
+Dart updater from `5e655f7` against a simulated release containing the four
+signed build 1118 APKs, eight patches and `download-sizes.json`. In all 13
+rotations of the asset list it selected the universal APK. One download
+requested only `fossdrop-android-1118.apk` and matched its size and SHA-256
+below. Equal and newer installs got no offer. Missing or duplicate universal
+APKs were rejected without downloading an asset. HTTP and Android calls were
+stubbed; physical phones **UNVERIFIED**.
+
 APK SHA-256 values:
 
 - Universal `fossdrop-android-1118.apk`:
