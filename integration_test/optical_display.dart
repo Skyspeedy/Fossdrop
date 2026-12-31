@@ -11,14 +11,10 @@ import 'package:fossdrop/optical_view.dart';
 
 // Read only the pixels painted by OpticalSend. Doubling the logical size
 // gives every module a whole number of 2 × 2 chroma samples in YUV 4:2:0.
-Future<List<String>> _readDisplay(WidgetTester tester, bool colour) async {
-  final boundary = find.descendant(
-    of: find.byType(OpticalSend),
-    matching: find.byWidgetPredicate(
-      (widget) => widget is RepaintBoundary && widget.child is AspectRatio,
-    ),
-  );
-  final box = tester.renderObject<RenderRepaintBoundary>(boundary);
+Future<List<String>> _readDisplay(
+  RenderRepaintBoundary box,
+  bool colour,
+) async {
   final image = await box.toImage(pixelRatio: 2);
   try {
     final data = (await image.toByteData(format: ImageByteFormat.rawRgba))!;
@@ -53,13 +49,34 @@ Future<List<String>> _readDisplay(WidgetTester tester, bool colour) async {
 }
 
 Future<OpticalFile> readDisplayedFile(WidgetTester tester, bool colour) async {
+  final display = find.byType(OpticalSend);
+  expect(display, findsOneWidget);
+  final boundary = find.descendant(
+    of: display,
+    matching: find.byWidgetPredicate(
+      (widget) => widget is RepaintBoundary && widget.child is AspectRatio,
+    ),
+  );
+  // The caption below the square can start outside the ListView's viewport.
+  // Approach the QR from the top on entry, or from Resume display on return.
+  await tester.dragUntilVisible(
+    boundary,
+    find.descendant(of: display, matching: find.byType(ListView)),
+    Offset(0, colour ? 160 : -160),
+  );
+  final painted = find.descendant(
+    of: boundary,
+    matching: find.byType(CustomPaint),
+  );
   final collector = OpticalCollector();
   final clock = Stopwatch()..start();
   while (clock.elapsed < const Duration(seconds: 15)) {
     // The display loops. A slow capture can miss a block or see a duplicate.
     await tester.pump(const Duration(milliseconds: 75));
-    if (find.textContaining('Looping blocks').evaluate().isEmpty) continue;
-    final packets = await _readDisplay(tester, colour);
+    if (painted.evaluate().isEmpty) continue;
+    expect(find.textContaining('Looping blocks'), findsOneWidget);
+    final box = tester.renderObject<RenderRepaintBoundary>(boundary);
+    final packets = await _readDisplay(box, colour);
     expect(packets, hasLength(colour ? 3 : 1));
     for (final packet in packets) {
       if (collector.add(packet)) {
@@ -68,5 +85,10 @@ Future<OpticalFile> readDisplayedFile(WidgetTester tester, bool colour) async {
       }
     }
   }
-  fail('File QR: read ${collector.done} of 3 blocks, multicolour=$colour');
+  final labels = find.descendant(of: display, matching: find.byType(Text));
+  fail(
+    'File QR: read ${collector.done} of 3 blocks, multicolour=$colour, '
+    '${tester.binding.lifecycleState}, '
+    'visible: ${tester.widgetList<Text>(labels).map((text) => text.data)}',
+  );
 }

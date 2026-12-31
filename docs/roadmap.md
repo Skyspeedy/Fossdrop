@@ -137,11 +137,11 @@ synthetic camera frames do not count as real phones.
   locations. `integration_test/sharing_test.dart` checks duplicate refusal,
   original bytes, destination contents, cancellation and confirmation.
   Physical-phone behaviour is **UNVERIFIED**.
-- [x] Add a batch cancellation and retry check to Android, Linux and Windows
-  integration. **Cancel remaining** must leave the first offer live; after a
-  decline, **Resume** must wait for a device choice and send only that file.
-  A local native peer declined the first offer and verified all 300,007 bytes
-  on retry. Flutter UI pending; physical phones **UNVERIFIED**.
+- [x] [Run 94][qr-viewport-ci] and [run 95][text-retention-ci] verified batch
+  cancellation and retry on Android, Linux and Windows. **Cancel remaining**
+  left the first offer live. After a decline, **Resume** waited for a device
+  choice and only the retried file arrived, all 300,007 bytes intact.
+  Physical phones **UNVERIFIED**.
 - [x] Add name, last-modified date (newest/oldest) and size (smallest/largest)
   to the Android folder toolbar. Save the last choice locally as the default.
   [Run 79][sort-reopen] passed all six sort orders in both locations and
@@ -172,9 +172,13 @@ synthetic camera frames do not count as real phones.
   integration but stopped at `flutter analyze` on all three platforms before
   AOSP or signed upload. Runs [90][abi-selection-first], [91][batch-retry-first],
   [92][qr-display-docs] and [93][native-identity-first] inherited that one
-  warning before Flutter tests. Fix 1 (`83b96ee`) awaits `readOpticalFrame`
-  before disposing the captured image. AOSP display pending; real cameras
-  and physical phones **UNVERIFIED**.
+  warning before Flutter tests. `83b96ee` awaited `readOpticalFrame` before
+  disposing the image; analysis passed on all three platforms in runs 94–95.
+- [x] Address the separate AOSP QR test failure in [run 94][qr-viewport-job]
+  and [run 95][text-retention-job]. Both read zero monochrome blocks before
+  Home. Fix 1 scrolls the QR square into view and waits for its painter, then
+  checks the caption and decodes the pixels. All six synthetic cases passed.
+  AOSP retest pending; real cameras and physical phones **UNVERIFIED**.
 - [x] M2 app build `fbdd5aa`: [all four CI jobs passed][m2final]. AOSP verified
   edits in both a document tree and direct storage, checked preview preserved
   the original, and exercised all sort choices using the responsive sort
@@ -228,8 +232,9 @@ synthetic camera frames do not count as real phones.
   switch and decline an actual `Shared text.txt` offer, then accept the same
   bytes as an ordinary `.txt` file. All 15 host-driver tests passed. Native
   loopback with simulated UI and ADB verified three declines, three exact files
-  and reuse of the same peer across two engine restarts. Signed AOSP result
-  pending; physical phones **UNVERIFIED**.
+  and reuse of the same peer across two engine restarts. [Run 95][text-retention-job]
+  passed the driver tests but stopped at file QR before the first signed
+  install. Signed AOSP result pending; physical phones **UNVERIFIED**.
 - [x] Create the persistent Android signing key and configure both GitHub Actions
   secrets. See [backup and restore](android-releases.md).
 - [x] Complete the pre-publication privacy audit (snapshot `af275f6`). No
@@ -371,7 +376,9 @@ synthetic camera frames do not count as real phones.
   calls. The Python producer generated seven patches from four synthetic APKs;
   each exact base selected only its matching patch and reproduced the target
   bytes. An ARMv7 base with ARM64 preferred requested only the complete ARM64
-  APK. Flutter result pending after `83b96ee`. Physical phones **UNVERIFIED**.
+  APK. [Run 94][qr-viewport-ci] and [run 95][text-retention-ci] passed this
+  Flutter test on all three platforms and [reconstructed the signed targets](android-releases.md#subsequent-updates-from-universal-and-standalone-apks).
+  Physical phones **UNVERIFIED**.
 - [x] Independently verify all four signed [build 1172 APKs][export-apk] and
   all 12 asset hashes. With seven local 1118 → 1172 test patches, cancelling
   during reconstruction cleared 1,097,728 bytes of partial output each time
@@ -537,3 +544,7 @@ repository yet; locate it before choosing the format or migration strategy.
 [batch-retry-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52897592893
 [qr-display-docs]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52898656954
 [native-identity-first]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52899581446
+[qr-viewport-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52900626854
+[qr-viewport-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52900626854/job/163774267415
+[text-retention-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52901167775
+[text-retention-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52901167775/job/163776032462

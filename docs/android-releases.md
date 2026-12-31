@@ -130,6 +130,24 @@ the update page cancels the pending update unless Android still owns that URI.
 
 Physical-phone checks for these additions are **UNVERIFIED**.
 
+### Subsequent updates from universal and standalone APKs
+
+In [run 94][qr-viewport-ci] (`83b96ee`) and [run 95][text-retention-ci]
+(`27318d6`), Android, Linux and Windows passed the Flutter selection test.
+The Python producer made seven patches from four synthetic APKs sharing a
+version code. For each route the updater requested metadata and only the
+patch matching the installed bytes and preferred ABI. The output matched the
+target and the base was unchanged. With ARMv7 installed but ARM64 preferred,
+there was no matching ARM64 patch, so it fetched just the complete ARM64 APK.
+
+The Android jobs for [1188][qr-viewport-job] and [1190][text-retention-job]
+also verified signing and reconstructed all four real APKs from both public
+1112 and the preceding CI build. AOSP verified **Save a copy** and private
+inbox cleanup, then stopped at the monochrome QR display before Home. Neither
+run reached the installer, restart or signed replacement checks, including
+1190's shared-text preference test. Neither uploaded a signed artifact.
+Physical phones and real cameras **UNVERIFIED**.
+
 ## AOSP installed-APK delta verification
 
 All four jobs passed in [run 66][delta-ci] (`a08598e`, 30 December 2026).
@@ -543,3 +561,7 @@ remain outstanding.
 [fallback-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52895432590
 [fallback-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52895432590/job/163757339294
 [fallback-apk]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52895432590/artifacts/18302690325
+[qr-viewport-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52900626854
+[qr-viewport-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52900626854/job/163774267415
+[text-retention-ci]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52901167775
+[text-retention-job]: https://github.com/Skyspeedy/Fossdrop/actions/runs/52901167775/job/163776032462
