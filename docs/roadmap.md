@@ -313,6 +313,12 @@ synthetic camera frames do not count as real phones.
   without an explicit cleanup request. Package replacement before reopening
   and ordinary cold-launch cleanup passed too. [Emulator evidence](android-releases.md#verified-updater-build-1160--ci-only).
   Physical phones **UNVERIFIED**.
+- [x] Extend the updater test to reject a bad patch followed by a complete
+  APK with the correct byte count but a damaged final byte. Local Dart checks
+  with signed 1112 → 1118 fixtures and stubbed Android calls passed for all
+  four APKs: rejection emptied staging, the base hash stayed intact and a
+  retry with the unmodified fallback matched the signed target. AOSP retry UI
+  pending; physical phones **UNVERIFIED**.
 - [ ] Verify the new updater cleanup, ABI selection and patch/fallback paths on
   physical phones using the [new updater checklist](android-releases.md#new-updater-verification-checklist).
   **UNVERIFIED**. The owner’s existing-updater confirmation does not cover them.

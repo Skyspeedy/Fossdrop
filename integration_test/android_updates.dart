@@ -269,7 +269,7 @@ Future<void> verifyAndroidDeltas(
   final requests = <String>[];
   var checks = 0;
   var corrupt = false;
-  Completer<void>? pauseFallback;
+  Stream<List<int>> Function() completeApk = () => target.openRead();
 
   Stream<List<int>> patchBytes() async* {
     var first = true;
@@ -300,11 +300,7 @@ Future<void> verifyAndroidDeltas(
       return UpdateResponse(patchBytes(), patch.lengthSync());
     }
     if (name == 'fossdrop-android-$_version-x86_64.apk') {
-      final gate = pauseFallback;
-      return UpdateResponse(
-        gate == null ? target.openRead() : pausedApk(gate),
-        target.lengthSync(),
-      );
+      return UpdateResponse(completeApk(), target.lengthSync());
     }
     throw StateError('Unexpected Android update asset: $uri');
   });
@@ -385,7 +381,7 @@ Future<void> verifyAndroidDeltas(
     requests.clear();
     corrupt = true;
     final gate = Completer<void>();
-    pauseFallback = gate;
+    completeApk = () => pausedApk(gate);
     try {
       await tester.pumpWidget(const MaterialApp(home: UpdatePage()));
       await tester.pumpAndSettle();
@@ -453,10 +449,46 @@ Future<void> verifyAndroidDeltas(
     expect(find.text('Open installer'), findsNothing);
     expect(requests, [delta.name, release.apk.name]);
     expect(cache.listSync(), isEmpty);
-    await tester.pumpWidget(const SizedBox.shrink());
     debugPrint(
       'Android update UI: manual check, universal/ABI/patch/fallback sizes and cancellation of a partial fallback passed',
     );
+
+    // Retry without a new lookup. The patch is still bad. Supply every byte
+    // of the advertised ABI response, corrupting only its final byte in transit.
+    requests.clear();
+    var delivered = 0;
+    completeApk = () async* {
+      await for (final block in target.openRead()) {
+        delivered += block.length;
+        if (delivered == release.size) block.last ^= 1;
+        yield block;
+      }
+    };
+    await tester.tapUpdate('Download and install');
+    await tester.waitForUpdate(
+      () => find
+          .text('The APK failed its size or SHA-256 check.')
+          .evaluate()
+          .isNotEmpty,
+      'rejecting the damaged complete APK',
+    );
+    expect(checks, 2);
+    expect(requests, [delta.name, release.apk.name]);
+    expect(delivered, release.size);
+    expect(cache.listSync(), isEmpty);
+    expect(await updates.exists(release), isFalse);
+    expect(find.text('Open installer'), findsNothing);
+    expect(find.text('Cancel update'), findsNothing);
+    final retry = find.widgetWithText(FilledButton, 'Download and install');
+    expect(tester.widget<FilledButton>(retry).onPressed, isNotNull);
+    expect(
+      (await sha256.bind(source.openRead()).first).toString(),
+      release.sourceSha,
+    );
+    debugPrint(
+      'Android update UI: rejected bad patch and same-size $delivered-byte damaged fallback; cache empty, installed APK unchanged and retry enabled',
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
   } finally {
     HttpOverrides.global = previous;
     for (final file in [metadata, patch, target]) {
